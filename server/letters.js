@@ -4,7 +4,7 @@ import { q, transaction } from "./db.js";
 import { handle, HttpError, identifier, parse } from "./http.js";
 import { assertTestGate, writeApplication } from "./applications.js";
 import { assertCurrentVacancy } from "./vacancies.js";
-import { generateStructured } from "./ai.js";
+import { availableProviders, generateStructured } from "./ai.js";
 
 const preferences = {
   language:z.enum(["ru","en"]),
@@ -68,6 +68,10 @@ function factsFor(context,options) {
 
 export const letterRoutes=Router();
 
+letterRoutes.get("/config",handle(async(req,res)=>{
+  res.json({providers:availableProviders("letter")});
+}));
+
 letterRoutes.get("/:id",handle(async(req,res)=>{
   const id=parse(identifier,req.params.id);
   const {rows}=await q(`SELECT v.id,v.body,v.settings,v.created_at FROM cover_letters l JOIN cover_letter_versions v ON v.letter_id=l.id
@@ -99,6 +103,10 @@ letterRoutes.post("/:id/generate",handle(async(req,res)=>{
   const {consent,...options}=parse(z.object({...preferences,consent:z.literal(true)}).strict(),req.body);
   const context=await letterContext(req.user.id,id);
   const {vacancy,profile,source}=context;
+  const providers=availableProviders("letter");
+  if (!providers.length) throw new HttpError(503,"Генерация ИИ недоступна. Письмо можно составить вручную.");
+  await q("INSERT INTO ai_consents(user_id,vacancy_id,task,providers,include_test) VALUES($1,$2,'letter',$3,$4)",
+    [req.user.id,id,providers.map(provider=>provider.name),options.includeTest]);
   const facts=factsFor(context,options);
   const maySendVacancy=source.source_id ? source.adapter==="partner_feed" && source.permitted : source.ai_approved;
   const lang=types[options.language];

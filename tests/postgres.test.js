@@ -1,12 +1,30 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
 import test from "node:test";
 
 test("Neon-совместимый сценарий через PostgreSQL", { skip: !process.env.TEST_DATABASE_URL }, async t => {
   process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
   process.env.JWT_SECRET = "separate-postgresql-test-secret";
   process.env.ALLOW_REGISTRATION = "true";
+  process.env.RESUME_ENCRYPTION_KEY = Buffer.alloc(32,7).toString("base64");
+  for (const key of ["GIGACHAT_AUTH_KEY","DEEPSEEK_API_KEY","GROQ_API_KEY","OPENROUTER_API_KEY","ANTHROPIC_API_KEY","DATABASE_ROLE_URL"]) delete process.env[key];
+  const aiRequests=[];
+  const model=createServer(async (req,res)=>{
+    const chunks=[];
+    for await (const chunk of req) chunks.push(chunk);
+    aiRequests.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    res.setHeader("Content-Type","text/event-stream");
+    const body=JSON.stringify({opening:0,facts:["personalProjects"]});
+    res.end(`data: ${JSON.stringify({choices:[{delta:{content:body}}]})}\n\ndata: [DONE]\n\n`);
+  }).listen(0,"127.0.0.1");
+  await once(model,"listening");
+  t.after(()=>new Promise(resolve=>model.close(resolve)));
+  process.env.AI_API_KEY="fixture-local-api";
+  process.env.AI_BASE_URL=`http://127.0.0.1:${model.address().port}`;
+  process.env.AI_CUSTOM_FREE="1";
+  process.env.AI_LETTER_PROVIDERS="custom";
   const { migrate, pool, q } = await import("../server/db.js");
   t.after(() => pool.end());
   await q(`CREATE TABLE IF NOT EXISTS old_progress_fixture(value text PRIMARY KEY)`);
@@ -34,6 +52,12 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   assert.equal((await api("/api/admin/sources")).status,403);
   assert.equal((await api("/api/docs/course","PUT",{ c:{ html1_l0:true } })).status,200);
   assert.deepEqual(await (await api("/api/docs/course")).json(),{ c:{ html1_l0:true } });
+  assert.equal((await api("/api/candidate","PUT",{name:"Тестовый кандидат",personalProjects:"Личный проект на JavaScript",skills:["javascript"]})).status,200);
+  const file=Buffer.from("Оригинальный тестовый текст","utf8");
+  assert.equal((await api("/api/candidate/resume","PUT",{name:"resume.txt",contents:file.toString("base64")})).status,200);
+  const stored=await q("SELECT content FROM candidate_resumes WHERE user_id=$1",[user.id]);
+  assert.ok(!stored.rows[0].content.includes(file));
+  assert.deepEqual(Buffer.from(await (await api("/api/candidate/resume")).arrayBuffer()),file);
   const vacancy = (await q("INSERT INTO vacancies(external_id,title,status) VALUES($1,'Fixture Frontend','active') RETURNING id",[randomUUID()])).rows[0];
   await q(`INSERT INTO vacancy_skills(vacancy_id,skill_id,required) SELECT $1,id,true FROM skills WHERE slug='javascript'`,[vacancy.id]);
   assert.ok((await (await api("/api/vacancies?q=Fixture")).json()).items.some(item=>item.id===vacancy.id));
@@ -55,6 +79,13 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   assert.equal(completion.status,200,await completion.clone().text());
   const report=await completion.json();
   assert.equal(report.questions.find(question=>question.graded).graded.passed,3);
+  const options={language:"ru",length:"standard",tone:"neutral"};
+  assert.equal((await api(`/api/letters/${vacancy.id}/generate`,"POST",options)).status,400);
+  assert.equal(aiRequests.length,0);
+  const generated=await api(`/api/letters/${vacancy.id}/generate`,"POST",{...options,consent:true});
+  assert.equal(generated.status,200,await generated.clone().text());
+  assert.match((await generated.json()).body,/Личный проект на JavaScript/);
+  assert.equal(JSON.parse(aiRequests[0].messages.at(-1).content).vacancy,null);
   assert.equal((await api(`/api/letters/${vacancy.id}`,"PUT",{body:"Ручной черновик теста",language:"ru",length:"standard",tone:"neutral"})).status,200);
   assert.equal((await api(`/api/applications/${vacancy.id}`,"PUT",{status:"applied"})).status,200);
   assert.equal((await api("/api/career-stats")).status,200);
@@ -65,6 +96,17 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   const applications = (await (await api("/api/applications")).json()).items;
   assert.equal(applications.find(item=>item.vacancy_id===vacancy.id).note,"Вернуться позже");
   assert.equal(applications.find(item=>item.vacancy_id===vacancy.id).current,false);
+  assert.equal((await api("/api/admin/career/settings/ai","PATCH",{requestLimit:50,tokenLimit:10000})).status,403);
+  await q("UPDATE users SET role='admin' WHERE id=$1",[user.id]);
+  const settings=await (await api("/api/admin/career/settings")).json();
+  assert.deepEqual(settings.sync_hours_utc,[6,18]);
+  const address=`@test_${username}`;
+  const newSource=await api("/api/admin/sources","POST",{adapter:"telegram",address,name:"Новое тестовое объявление"});
+  assert.equal(newSource.status,201,await newSource.clone().text());
+  assert.equal((await api("/api/admin/sources","POST",{adapter:"telegram",address})).status,409);
+  const newSourceId=(await newSource.json()).id;
+  assert.equal((await api(`/api/admin/sources/${newSourceId}`,"PATCH",{category:"interviews",syncInterval:1680,archived:true})).status,200);
+  await q("DELETE FROM vacancy_sources WHERE id=$1",[newSourceId]);
   const { ingestTelegramUpdate }=await import("../server/sources/telegram.js");
   const { syncSource }=await import("../server/sources/sync.js");
   const source=(await q(`INSERT INTO vacancy_sources(adapter,canonical_key,kind,name,link,category,status,enabled,verified_at,telegram_chat_id)
@@ -84,6 +126,12 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   const imported=await q("SELECT id,status FROM vacancies WHERE source_id=$1",[source.id]);
   assert.equal(imported.rows.length,1);
   assert.equal(imported.rows[0].status,"active");
+  await ingestTelegramUpdate({update_id:updateId+1,edited_channel_post:{...sample.channel_post,edit_date:now+1,
+    text:sample.channel_post.text+"\nВакансия закрыта"}});
+  assert.equal((await syncSource(source.id,{diagnostic:true})).status,"ok");
+  assert.equal((await q("SELECT status FROM vacancies WHERE id=$1",[imported.rows[0].id])).rows[0].status,"closed");
+  assert.equal((await api(`/api/vacancies/${imported.rows[0].id}`)).status,404);
+  await q("UPDATE vacancies SET status='active' WHERE id=$1",[imported.rows[0].id]);
   await q(`UPDATE source_permissions SET can_publish=false WHERE source_id=$1`,[source.id]);
   assert.equal((await api(`/api/vacancies/${imported.rows[0].id}`)).status,404);
   await q("DELETE FROM vacancies WHERE source_id=$1",[source.id]);

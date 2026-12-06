@@ -756,7 +756,7 @@ function renderWeek(){
   <div class="week-head" style="--c:var(${m.c})">
     <div class="wh-icon">${glyph(w.mod, "lg")}</div>
     <div class="wh-txt">
-      <div class="meta"><span class="mod">Модуль ${modNo} · ${m.name}</span><span>Неделя ${n} из ${total}</span><span>${weekDates(n)}</span></div>
+      <div class="meta"><span class="mod">Модуль ${modNo} · ${m.name}</span><span>Неделя ${n} из ${total}</span><span>${weekDates(n)}</span><span>Интервью · ${interviewLevel(id)}</span></div>
       <h2>${esc(w.t)}</h2>
       <p class="goal">${esc(w.goal)}</p>
     </div>

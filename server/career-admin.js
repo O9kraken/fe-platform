@@ -19,7 +19,7 @@ const question = z.object({
 export const careerAdminRoutes=Router();
 
 careerAdminRoutes.get("/settings",handle(async(req,res)=>{
-  const {rows}=await q("SELECT passing_score,sync_hours_utc FROM platform_settings");
+  const {rows}=await q("SELECT passing_score,sync_hours_utc,ai_request_limit,ai_token_limit FROM platform_settings");
   res.json(rows[0]);
 }));
 
@@ -32,6 +32,18 @@ careerAdminRoutes.put("/settings",handle(async(req,res)=>{
   await transaction(async client=>{
     await client.query("UPDATE platform_settings SET passing_score=$1,sync_hours_utc=$2",[p.passingScore,p.syncHoursUtc.toSorted((a,b)=>a-b)]);
     await audit(client,req.user.id,"settings","global","update");
+  });
+  res.json({ok:true});
+}));
+
+careerAdminRoutes.patch("/settings/ai",handle(async(req,res)=>{
+  const {requestLimit,tokenLimit}=parse(z.object({
+    requestLimit:z.number().int().min(1).max(10000).nullable(),
+    tokenLimit:z.number().int().min(1000).max(10000000).nullable(),
+  }).strict(),req.body);
+  await transaction(async client=>{
+    await client.query("UPDATE platform_settings SET ai_request_limit=$1,ai_token_limit=$2",[requestLimit,tokenLimit]);
+    await audit(client,req.user.id,"settings","ai","update");
   });
   res.json({ok:true});
 }));

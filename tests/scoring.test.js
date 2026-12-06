@@ -31,4 +31,9 @@ test("Telegram принимает канонические имена и сох�
   assert.equal(vacancy.status,"active");
   assert.equal(vacancy.workFormat,"office");
   assert.equal(vacancy.salaryMin,null);
+  const salary=parseTelegramVacancy({category:"vacancies"},{text:"Вакансия: Middle Frontend Developer\nЗарплата: 150–200 тыс ₽",
+    date:"2026-01-03T10:00:00Z",permalink:"https://t.me/example/1"});
+  assert.equal(salary.salaryMin,150000);
+  assert.equal(salary.salaryMax,200000);
+  assert.equal(salary.seniority,"middle");
 });

@@ -60,15 +60,15 @@ export async function seedAdmin() {
   const pw = process.env.ADMIN_PASSWORD;
   const { rows } = await q("SELECT id, role FROM users WHERE lower(username) = lower($1)", [ADMIN_NAME]);
   if (rows[0]) {
-    if (rows[0].role !== "admin") await q("UPDATE users SET role = 'admin' WHERE id = $1", [rows[0].id]);
+    if (rows[0].role !== "admin") console.warn("Имя начального администратора уже занято. Права остаются прежними.");
     return;
   }
   if (!pw || pw.length < 8) {
     console.warn(`Админ ${ADMIN_NAME} ещё не создан: задай ADMIN_PASSWORD (минимум 8 символов) и перезапусти сервер.`);
     return;
   }
-  await q("INSERT INTO users (username, display_name, password_hash, role) VALUES ($1, $1, $2, 'admin')", [ADMIN_NAME, await hashPassword(pw)]);
-  console.log(`Создан администратор ${ADMIN_NAME}.`);
+  const inserted = await q("INSERT INTO users (username, display_name, password_hash, role) VALUES ($1, $1, $2, 'admin') ON CONFLICT DO NOTHING", [ADMIN_NAME, await hashPassword(pw)]);
+  if (inserted.rowCount) console.log("Создан начальный администратор.");
 }
 
 /* Простая защита от перебора паролей: 10 неудачных попыток за 15 минут с одного IP + логина. */
@@ -79,6 +79,11 @@ export function loginLimited(key) {
   return !!f && f.count >= 10;
 }
 export function loginFailed(key) {
+  if (fails.size >= 4096) {
+    const expired = Date.now() - 15 * 60 * 1000;
+    for (const [id, entry] of fails) if (entry.first < expired) fails.delete(id);
+    if (fails.size >= 4096 && !fails.has(key)) fails.delete(fails.keys().next().value);
+  }
   const f = fails.get(key);
   if (f) f.count++; else fails.set(key, { count: 1, first: Date.now() });
 }

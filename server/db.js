@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 
-const connectionString = process.env.DATABASE_URL;
+const connectionString = process.env.DATABASE_ROLE_URL || process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL не настроена.");
 
 const database = new URL(connectionString);

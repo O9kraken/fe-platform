@@ -10,7 +10,7 @@ test("курс сохраняет идентификаторы, рабочие �
     const url = new URL(`../public/js/${script}.js`, import.meta.url);
     vm.runInContext(readFileSync(url, "utf8"), context, { filename: url.pathname });
   }
-  const { LESSONS, TRACKS, EX } = vm.runInContext("({ LESSONS, TRACKS, EX })", context);
+  const { LESSONS, TRACKS, EX, interviewLevel } = vm.runInContext("({ LESSONS, TRACKS, EX, interviewLevel })", context);
   const ids = new Set(LESSONS.map(lesson => lesson.id));
   assert.equal(ids.size, LESSONS.length);
   for (const track of Object.values(TRACKS)) assert.ok(track.ids.every(id => ids.has(id)));
@@ -19,6 +19,7 @@ test("курс сохраняет идентификаторы, рабочие �
     const sections = [...text.matchAll(/^@@\s+(\d+)/gm)].map(match => Number(match[1]));
     assert.equal(new Set(sections).size, lesson.learn.length, lesson.id);
     assert.ok(lesson.quiz.every(question => Number.isInteger(question.a)), lesson.id);
+    assert.ok(["Junior","Middle","Senior"].includes(interviewLevel(lesson.id)), lesson.id);
   }
   assert.equal(new Set(EX.map(exercise => exercise.id)).size, EX.length);
   for (const mode of ["web", "js", "ts", "react", "api", "sql"]) {

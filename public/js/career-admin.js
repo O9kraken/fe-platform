@@ -6,6 +6,7 @@
   const sourceStates=[["active","Активен"],["disabled","Отключён"],["pending","Ожидает проверки"],
     ["permission_required","Требуется разрешение"],["unavailable","Недоступен"],["sync_error","Ошибка синхронизации"]];
   const vacancyStates=[["review","На модерации"],["active","Активна"],["closed","Закрыта"],["archived","В архиве"]];
+  const moscowDate = value => value ? new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Moscow",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(value)) : "";
   let section="sources";
 
   Career.views.sources=async function administration(){
@@ -56,7 +57,7 @@
       field("Основание и подтверждение разрешения",textarea("evidence",s.evidence||"",2000)),
       node("div",{className:"career-grid"},
         field("Срок хранения, дней",input("retention",s.retention_days||30,{type:"number",min:1,max:365,required:true})),
-        field("Действует до",input("expiresAt",s.permission_expires_at ? new Date(s.permission_expires_at).toISOString().slice(0,10) : "",{type:"date"}))),
+        field("Действует до",input("expiresAt",moscowDate(s.permission_expires_at),{type:"date"}))),
       check("collect","Получение материалов",s.can_collect),check("store","Хранение материалов",s.can_store),
       check("publish","Публикация на платформе",s.can_publish),check("contacts","Публикация контактов",s.can_publish_contacts),
       s.adapter==="partner_feed" ? check("ai","Передача разрешённых данных в ИИ",s.can_use_ai) : null);
@@ -113,7 +114,7 @@
         field("Направление",select("direction",tracks,v.direction,"Не указано")),field("Уровень",select("seniority",levels,v.seniority,"Не указан")),
         field("Формат",select("workFormat",work,v.work_format,"Не указан")),field("Состояние",select("status",vacancyStates,v.status||"review")),
         numeric.map(([name,label,key])=>field(label,input(name,v[key]??"",{type:"number",min:0,step:name==="experienceMonths"?1:0.01}))),
-        dates.map(([name,label,key])=>field(label,input(name,v[key]?.slice(0,10)||"",{type:"date"})))),
+        dates.map(([name,label,key])=>field(label,input(name,moscowDate(v[key]),{type:"date"})))),
       field("Описание",textarea("description",v.description||"",10000)),field("Обязанности",textarea("responsibilities",v.responsibilities||"",6000)),
       field("Навыки",input("skills",(v.skills||[]).map(skill=>skill.required?skill.slug:`?${skill.slug}`).join(", "),{list:"career-skill-names",placeholder:"javascript, ?react"})),
       node("datalist",{id:"career-skill-names"},skills.map(skill=>node("option",{value:skill.slug},skill.name))),
@@ -235,10 +236,17 @@
       hint(`${fmtDate(entry.created_at)} · ${entry.username||"Администратор"}`)),"Действий пока нет.");
   }
   async function showAI(body){
-    const stats=await api("GET","/api/ai/status");
+    const [stats,settings]=await Promise.all([api("GET","/api/ai/status"),api("GET","/api/admin/career/settings")]);
+    const form=node("form",{className:"career-grid"},
+      field("Дневной лимит запросов",input("requests",settings.ai_request_limit??"",{type:"number",min:1,max:10000,placeholder:"Лимит сервера"})),
+      field("Дневной резерв токенов",input("tokens",settings.ai_token_limit??"",{type:"number",min:1000,max:10000000,placeholder:"Лимит сервера"})));
+    submit(form,async()=>{
+      await api("PATCH","/api/admin/career/settings/ai",{requestLimit:num(form,"requests"),tokenLimit:num(form,"tokens")});
+      await Career.views.sources();
+    });
     const output=list();
     body.append(
-      hint(`Наставник сегодня · ${stats.usedToday} · общий лимит ${stats.globalLimit}`),
+      hint(`Наставник сегодня · ${stats.usedToday} · общий лимит ${stats.globalLimit} запросов / ${stats.tokenLimit} токенов`),form,
       hint(stats.paid ? "Платные варианты разрешены конфигурацией сервера." : "Платные варианты отключены."),
       node("ul",{},stats.providers.map(p=>node("li",{},`${p.label} · ${p.model}`))),
       stats.tasks.length ? node("ul",{},stats.tasks.map(task=>node("li",{},`${task.task} · ${task.requests} запросов · резерв ${task.token_budget} токенов`))) : null,

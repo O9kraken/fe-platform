@@ -299,6 +299,13 @@ const EXTRA = [
 const LESSONS = [...W, ...EXTRA];
 const LES = Object.fromEntries(LESSONS.map(l => [l.id, l]));
 
+const INTERVIEW_LEVELS = {
+  Senior: new Set(["arch","cache","realtime","perf","react5","fs-next-api"]),
+  Middle: new Set(["html3","css3","css4","js5","js6","js7","ts","react3","react4","next1","next2","testing","projB","polish",
+    "express2","sql2","sql3","pg-node","orm","security","auth","be-test","docker","deploy","be-proj2","fs-integration","fs-proj"]),
+};
+const interviewLevel = id => Object.keys(INTERVIEW_LEVELS).find(level=>INTERVIEW_LEVELS[level].has(id)) || "Junior";
+
 const TRACKS = {
   frontend:{name:"Frontend", title:"Frontend с нуля", sub:"Интерфейсы: HTML, CSS, JavaScript, TypeScript, React, Next.js.",
     ids:["web","tools","html1","html2","html3","css1","css2","css3","css4","js1","js2","js3","js4","js5","js6","js7","ts","react1","react2","react3","react4","react5","projA","next1","next2","testing","perf","projB","polish","career"]},

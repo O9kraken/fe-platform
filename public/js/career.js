@@ -45,7 +45,7 @@ const Career = (() => {
   const field = (label, input) => node("label",{className:"career-field"},node("span",{},label),input);
   const input = (name, value="", props={}) => node("input",{name,value,...props});
   const textarea = (name,value="",max=4000) => node("textarea",{name,rows:4,maxlength:max},value);
-  const val = (form,key) => form.elements[key]?.value.trim() || "";
+  const val = (form,key) => form.elements.namedItem(key)?.value?.trim() || "";
   const num = (form,key) => val(form,key)==="" ? null : Number(val(form,key));
   const select = (name,options,value="",empty="") => {
     const values=empty ? [["",empty],...options] : options;
@@ -346,7 +346,7 @@ const Career = (() => {
 
   async function renderLetter(panel,id,vacancyTitle){
     try {
-      const {versions}=await api("GET",`/api/letters/${id}`);
+      const [{versions},{providers}]=await Promise.all([api("GET",`/api/letters/${id}`),api("GET","/api/letters/config")]);
       const previous=versions[0];
       const saved=previous?.settings||{};
       const form=node("form",{className:"career-form"});
@@ -359,9 +359,9 @@ const Career = (() => {
         field("Формат",select("length",[["telegram","Короткое сообщение"],["standard","Стандартное письмо"],["extended","Расширенное письмо"]],saved.length||"standard")),
         field("Тон",select("tone",[["business","Деловой"],["neutral","Нейтральный"],["confident","Уверенный"]],saved.tone||"neutral"))),
         check("includeTest","Разрешаю добавить подтверждённые в тесте темы в текст письма",Boolean(saved.includeTest)),
-        check("consent","Согласен передать выбранные сведения профиля, текст резюме и разрешённые данные вакансии настроенному ИИ-провайдеру для черновика"),
+        providers.length ? check("consent",`Согласен передать выбранные сведения профиля, текст резюме и разрешённые данные вакансии для подготовки письма. Возможные провайдеры: ${providers.map(provider=>provider.label).join(", ")}.`) : null,
         field("Текст письма",editor),
-        group(btn("Сгенерировать",async()=>{
+        group(providers.length ? btn("Сгенерировать",async()=>{
           if(!form.elements.consent.checked) throw new Error("Для генерации нужно согласие на обработку данных.");
           message.textContent="Готовлю черновик…";
           try{
@@ -369,7 +369,7 @@ const Career = (() => {
             editor.value=data.body;
             message.textContent="Черновик готов. Проверь текст перед отправкой.";
           } catch(error) { message.textContent=error.message; }
-        }),btn("Копировать",async()=>{await navigator.clipboard.writeText(editor.value);toast("Письмо скопировано.");}),message));
+        }) : hint("ИИ недоступен. Черновик можно написать вручную."),btn("Копировать",async()=>{await navigator.clipboard.writeText(editor.value);toast("Письмо скопировано.");}),message));
       submit(form,async()=>{
         await api("PUT",`/api/letters/${id}`,{...options(),body:editor.value});
         await renderLetter(panel,id,vacancyTitle);

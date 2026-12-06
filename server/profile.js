@@ -76,9 +76,15 @@ profileRoutes.put("/resume", handle(async (req,res) => {
   const cipher = createCipheriv("aes-256-gcm",resumeKey(),iv);
   cipher.setAAD(Buffer.from(String(req.user.id)));
   const encrypted = Buffer.concat([iv,cipher.update(data),cipher.final(),cipher.getAuthTag()]);
-  await q(`INSERT INTO candidate_resumes(user_id,name,media_type,content) VALUES ($1,$2,$3,$4)
-    ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,media_type=excluded.media_type,content=excluded.content,updated_at=now()`,
-  [req.user.id,name,extension,encrypted]);
+  await transaction(async client=>{
+    await client.query("SELECT pg_advisory_xact_lock(981036243)");
+    const {rows}=await client.query("SELECT coalesce(sum(octet_length(content)),0) AS bytes FROM candidate_resumes WHERE user_id<>$1",
+      [req.user.id]);
+    if (Number(rows[0].bytes)+encrypted.length>64*1024*1024) throw new HttpError(507,"Хранилище резюме заполнено. Используйте текст резюме в профиле.");
+    await client.query(`INSERT INTO candidate_resumes(user_id,name,media_type,content) VALUES ($1,$2,$3,$4)
+      ON CONFLICT(user_id) DO UPDATE SET name=excluded.name,media_type=excluded.media_type,content=excluded.content,updated_at=now()`,
+    [req.user.id,name,extension,encrypted]);
+  });
   res.json({ name });
 }));
 
