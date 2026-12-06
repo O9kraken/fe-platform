@@ -1,0 +1,29 @@
+name: Резервное обновление вакансий
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '7 * * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: vacancy-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: vars.ENABLE_VACANCY_SYNC_FALLBACK == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --omit=dev --ignore-scripts
+      - run: npm run sync:vacancies -- ${{ github.event_name == 'workflow_dispatch' && '--now' || '' }}
+        env:
+          DATABASE_URL: ${{ secrets.SYNC_DATABASE_URL }}
+          JOB_FEED_HOSTS: ${{ vars.JOB_FEED_HOSTS }}

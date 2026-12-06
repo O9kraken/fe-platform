@@ -1,51 +1,53 @@
+import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
 
-const { Pool } = pg;
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) throw new Error("DATABASE_URL не настроена.");
 
-if (!process.env.DATABASE_URL) {
-  console.error("Нет переменной DATABASE_URL. Возьми строку подключения в Neon и добавь её в .env или в настройки Render.");
-  process.exit(1);
-}
+const database = new URL(connectionString);
+const local = ["localhost", "127.0.0.1", "[::1]"].includes(database.hostname);
+// Connection-string SSL options override pg's ssl option. Set the intended mode here.
+if (!local) database.searchParams.set("sslmode", "verify-full");
 
-export const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
-  // Neon требует SSL. В строке подключения от Neon уже есть sslmode=require.
-  ssl: process.env.DATABASE_URL.includes("localhost") ? false : { rejectUnauthorized: false },
+export const pool = new pg.Pool({
+  connectionString: database.toString(),
   max: 5,
+  connectionTimeoutMillis: 10_000,
   idleTimeoutMillis: 30_000,
 });
+pool.on("error", err => console.error("Сбой фонового подключения PostgreSQL", err.code || "database_error"));
 
 export const q = (text, params) => pool.query(text, params);
 
-/* Схема создаётся при каждом старте, если её ещё нет. Отдельный инструмент миграций не нужен. */
+export async function transaction(fn) {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    const result = await fn(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function migrate() {
-  await q(`
-    CREATE TABLE IF NOT EXISTS users (
-      id            SERIAL PRIMARY KEY,
-      username      TEXT NOT NULL,
-      display_name  TEXT NOT NULL DEFAULT '',
-      password_hash TEXT NOT NULL,
-      role          TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'admin')),
-      disabled      BOOLEAN NOT NULL DEFAULT FALSE,
-      token_version INTEGER NOT NULL DEFAULT 0,
-      created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-      last_seen_at  TIMESTAMPTZ
-    );
-    CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower ON users (lower(username));
-
-    CREATE TABLE IF NOT EXISTS docs (
-      user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      name       TEXT NOT NULL,
-      data       JSONB NOT NULL DEFAULT '{}'::jsonb,
-      updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-      PRIMARY KEY (user_id, name)
-    );
-
-    CREATE TABLE IF NOT EXISTS ai_usage (
-      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      day     DATE NOT NULL,
-      count   INTEGER NOT NULL DEFAULT 0,
-      PRIMARY KEY (user_id, day)
-    );
-  `);
+  const dir = new URL("./migrations/", import.meta.url);
+  const migrations = (await readdir(dir)).filter(name => /^\d{3}-[a-z-]+\.sql$/.test(name)).sort();
+  await transaction(async client => {
+    await client.query("SELECT pg_advisory_xact_lock(981036240)");
+    await client.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now()
+    )`);
+    const { rows } = await client.query("SELECT name FROM schema_migrations");
+    const applied = new Set(rows.map(row => row.name));
+    for (const name of migrations) {
+      if (applied.has(name)) continue;
+      await client.query(await readFile(new URL(name, dir), "utf8"));
+      await client.query("INSERT INTO schema_migrations(name) VALUES ($1)", [name]);
+    }
+  });
 }
