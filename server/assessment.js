@@ -91,6 +91,20 @@ async function recommendations(client,report) {
 
 export const assessmentRoutes=Router();
 
+const skillSlug=z.string().regex(/^[a-z][a-z0-9-]{0,47}$/);
+assessmentRoutes.get("/materials/:skill",handle(async(req,res)=>{
+  const skill=parse(skillSlug,req.params.skill);
+  const {rows}=await q(`SELECT m.id,m.title,m.body,m.published_at FROM learning_materials m JOIN skills k ON k.id=m.skill_id
+    WHERE k.slug=$1 AND m.archived_at IS NULL ORDER BY m.id DESC LIMIT 10`,[skill]);
+  res.json(rows);
+}));
+
+assessmentRoutes.post("/materials/:skill/request",handle(async(req,res)=>{
+  const skill=parse(skillSlug,req.params.skill);
+  await q(`INSERT INTO learning_requests(user_id,skill_id) SELECT $1,id FROM skills WHERE slug=$2 ON CONFLICT DO NOTHING`,[req.user.id,skill]);
+  res.status(202).json({queued:true});
+}));
+
 assessmentRoutes.post("/vacancies/:id",handle(async (req,res)=>{
   const id=parse(identifier,req.params.id);
   const user=req.user.id;

@@ -180,7 +180,7 @@ function allEx(){ const out = [...EX]; const g = Store.get("gen"); for(const k o
 function findEx(id){ return EX.find(e => e.id === id) || allEx().find(e => e.id === id); }
 function keys(id){ const w = LES[id]; return [...w.learn.map((_, i) => `${id}_l${i}`), `${id}_do`, `${id}_ck`]; }
 function wp(id, s = S){
-  const k = keys(id); const ex = exOf(id);
+  const k = keys(id); const ex = exOf(id).filter(exercise=>!exercise.optional);
   const d = k.filter(x => s.c[x]).length + ex.filter(e => s.ex[e.id] && s.ex[e.id].passed).length;
   return {d, t: k.length + ex.length};
 }
@@ -1309,16 +1309,35 @@ function rerender(){
   if(view === "play") renderPlay();
   if(view === "account") renderAccount();
   if(view === "admin") renderAdmin();
+  if(Career.views[view]) Career.views[view]();
 }
-const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики"};
+const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики", vacancies:"Вакансии", applications:"Мои отклики", candidate:"Профиль соискателя", assessment:"Технический тест", sources:"Источники информации"};
+const ADMIN_VIEWS = new Set(["admin","sources"]);
+const HASH_VIEW = /^#(today|route|practice|cards|play|gloss|method|ready|account|admin|vacancies|applications|candidate|sources)$/;
 function setView(v){
+  if(!VIEW_TITLES[v] || ADMIN_VIEWS.has(v) && ME?.role !== "admin") return;
   view = v;
   $$("[data-tab]").forEach(x => { const on = x.dataset.tab === v; x.classList.toggle("on", on); if(on) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
   $("#viewTitle").textContent = VIEW_TITLES[v] || "";
   document.title = `${VIEW_TITLES[v] || "Платформа"} — ZERO/STACK`;
   closeSide(); closeMap();
-  ["today","route","practice","cards","play","gloss","method","ready","account","admin"].forEach(id => $("#tab-" + id).hidden = id !== v);
+  Object.keys(VIEW_TITLES).forEach(id => $("#tab-" + id).hidden = id !== v);
   rerender();
+}
+function openCareerLesson(id){
+  const route=trackIds();
+  if(!route.includes(id)){
+    const compatible=Object.keys(TRACKS).find(key=>TRACKS[key].ids.includes(id));
+    if(!compatible) return;
+    S.track=compatible;
+    sel=trackIds().indexOf(id)+1;
+    saveCourse();
+    renderOther();
+    toast("Направление: "+TRACKS[compatible].name);
+  }
+  setView("route");
+  go(trackIds().indexOf(id)+1);
+  window.scrollTo({top:0});
 }
 function openSide(){ document.body.classList.add("side-open"); $("#scrim").hidden = false; $("#menuBtn").setAttribute("aria-expanded", "true"); }
 function closeSide(){ document.body.classList.remove("side-open"); if($("#mapDrawer").hidden) $("#scrim").hidden = true; $("#menuBtn").setAttribute("aria-expanded", "false"); }
@@ -1410,8 +1429,8 @@ async function startApp(me){
   aiChecked = true;
   sel = calWeek();
   const hm = /^#w(\d{1,2})$/.exec(location.hash || ""); if(hm){ const v = +hm[1]; if(v >= 1 && v <= trackLen()) sel = v; }
-  const hv = /^#(today|route|practice|cards|play|gloss|method|ready|account|admin)$/.exec(location.hash || "");
-  if(hv && (hv[1] !== "admin" || ME.role === "admin")) view = hv[1];
+  const hv = HASH_VIEW.exec(location.hash || "");
+  if(hv && (!ADMIN_VIEWS.has(hv[1]) || ME.role === "admin")) view = hv[1];
   else if(hm) view = "route";
   loadNotes();
   renderOther(); setView(view);
@@ -1420,9 +1439,9 @@ async function startApp(me){
 }
 addEventListener("hashchange", () => {
   if(!S) return;
-  const h = location.hash || "", w = /^#w(\d{1,2})$/.exec(h), v = /^#(today|route|practice|cards|play|gloss|method|ready|account|admin)$/.exec(h);
+  const h = location.hash || "", w = /^#w(\d{1,2})$/.exec(h), v = HASH_VIEW.exec(h);
   if(w){ if(view !== "route") setView("route"); go(+w[1]); }
-  else if(v && (v[1] !== "admin" || ME.role === "admin") && v[1] !== view) setView(v[1]);
+  else if(v && (!ADMIN_VIEWS.has(v[1]) || ME.role === "admin") && v[1] !== view) setView(v[1]);
 });
 (async () => {
   try{ const me = await api("GET", "/api/me"); await startApp(me); }

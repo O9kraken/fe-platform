@@ -5,7 +5,7 @@ import test from "node:test";
 
 test("курс сохраняет идентификаторы, рабочие ссылки и форматы лаборатории", () => {
   const context = vm.createContext({});
-  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more"];
+  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more", "interview-practice"];
   for (const script of scripts) {
     const url = new URL(`../public/js/${script}.js`, import.meta.url);
     vm.runInContext(readFileSync(url, "utf8"), context, { filename: url.pathname });

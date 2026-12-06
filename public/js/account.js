@@ -151,7 +151,7 @@ let aiStat = null;
 async function loadAiStatus(test){
   const box = $("#aiAdm"); if(!box) return;
   if(test) box.querySelector("#aiTest") && (box.querySelector("#aiTest").disabled = true, box.querySelector("#aiTest").textContent = "Проверяю… до минуты");
-  try{ aiStat = await api("GET", "/api/ai/status" + (test ? "?test=1" : "")); }catch(x){ box.innerHTML = `<p class="hint">${esc(x.message)}</p>`; return; }
+  try{ aiStat = await (test ? api("POST", "/api/ai/status", {}) : api("GET", "/api/ai/status")); }catch(x){ box.innerHTML = `<p class="hint">${esc(x.message)}</p>`; return; }
   drawAiStatus();
 }
 function drawAiStatus(){

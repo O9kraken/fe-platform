@@ -62,9 +62,12 @@
       <button class="nav-i" data-tab="play"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3h6M10 3v6l-5 9a2 2 0 001.8 3h10.4a2 2 0 001.8-3l-5-9V3"/><path d="M7 15h10"/></svg><span>Песочница</span></button>
       <button class="nav-i" data-tab="gloss"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6a3 3 0 013 3v13a2 2 0 00-2-2H4zM20 4h-6a3 3 0 00-3 3v13a2 2 0 012-2h7z"/></svg><span>Словарь</span></button>
       <p class="nav-h">Карьера</p>
+      <button class="nav-i" data-tab="vacancies"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5h8v2M3 13h18"/></svg><span>Вакансии</span></button>
+      <button class="nav-i" data-tab="applications"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 9h8M8 13h8M8 17h4"/></svg><span>Мои отклики</span></button>
+      <button class="nav-i" data-tab="candidate"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3"/><path d="M5 20a7 7 0 0114 0"/></svg><span>Профиль соискателя</span></button>
       <button class="nav-i" data-tab="ready"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 012-2h4a2 2 0 012 2v2M3 13h18"/></svg><span>Готов к работе?</span></button>
       <button class="nav-i" data-tab="method"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0012 3z"/></svg><span>Как учиться</span></button>
-      <div id="adminTab" hidden><p class="nav-h">Администратор</p><button class="nav-i" data-tab="admin"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a6 6 0 013.5 6"/></svg><span>Ученики</span></button></div>
+      <div id="adminTab" hidden><p class="nav-h">Администратор</p><button class="nav-i" data-tab="admin"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0113 0M16 4.5a3.5 3.5 0 010 7M18 14a6 6 0 013.5 6"/></svg><span>Ученики</span></button><button class="nav-i" data-tab="sources"><svg class="ni" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-1M4 12a8 8 0 018 8M4 5a15 15 0 0115 15"/></svg><span>Источники информации</span></button></div>
     </nav>
     <button class="side-acc" data-tab="account"><span class="avatar" id="accAvatar">?</span><span class="acc-txt"><b id="accountTab">Аккаунт</b><small>Профиль и направление</small></span></button>
   </aside>
@@ -227,6 +230,11 @@
   </section>
   <section id="tab-account" class="panel" hidden></section>
   <section id="tab-admin" class="panel" hidden></section>
+  <section id="tab-vacancies" class="panel" hidden></section>
+  <section id="tab-applications" class="panel" hidden></section>
+  <section id="tab-candidate" class="panel" hidden></section>
+  <section id="tab-assessment" class="panel" hidden></section>
+  <section id="tab-sources" class="panel" hidden></section>
   <p class="store" id="storeNote"></p>
   </main>
   <nav class="bottombar" aria-label="Быстрые разделы">
@@ -295,6 +303,9 @@
 <script src="/js/terms.js"></script>
 <script src="/js/data-ex-backend.js"></script>
 <script src="/js/data-ex-more.js"></script>
+<script src="/js/interview-practice.js"></script>
+<script src="/js/career.js"></script>
+<script src="/js/career-admin.js"></script>
 <script src="/js/app.js"></script>
 <script src="/js/lesson-art.js"></script>
 <script src="/js/visuals.js"></script>

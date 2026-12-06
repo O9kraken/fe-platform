@@ -130,6 +130,31 @@ careerAdminRoutes.patch("/drafts/:id",handle(async(req,res)=>{
   res.json({ok:true});
 }));
 
+careerAdminRoutes.get("/learning-requests",handle(async(req,res)=>{
+  const {rows}=await q(`SELECT k.slug,k.name,count(*)::int AS requests FROM learning_requests r JOIN skills k ON k.id=r.skill_id
+    GROUP BY k.id ORDER BY requests DESC,k.name LIMIT 50`);
+  res.json(rows);
+}));
+
+careerAdminRoutes.put("/drafts/:id/material",handle(async(req,res)=>{
+  const id=parse(identifier,req.params.id);
+  const {title,body}=parse(z.object({title:textField(160),body:textField(9000)}).strict(),req.body);
+  const result=await transaction(async client=>{
+    const saved=await client.query(`
+      INSERT INTO learning_materials(draft_id,skill_id,title,body,editor_id)
+      SELECT id,skill_id,$2,$3,$4 FROM ai_drafts WHERE id=$1 AND status='reviewed'
+      AND kind IN ('material','practice','plan') AND skill_id IS NOT NULL
+      ON CONFLICT(draft_id) DO UPDATE SET title=excluded.title,body=excluded.body,editor_id=excluded.editor_id,
+        published_at=now(),archived_at=NULL
+      RETURNING id
+    `,[id,title,body,req.user.id]);
+    if (!saved.rows.length) throw new HttpError(409,"Сначала отметьте учебный черновик проверенным.");
+    await audit(client,req.user.id,"learning_material",saved.rows[0].id,"publish");
+    return saved.rows[0];
+  });
+  res.json(result);
+}));
+
 careerAdminRoutes.get("/runs",handle(async(req,res)=>{
   const after=req.query.after ? parse(identifier,req.query.after) : null;
   const {rows}=await q(`SELECT r.*,s.name AS source FROM sync_runs r LEFT JOIN vacancy_sources s ON s.id=r.source_id
