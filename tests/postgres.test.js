@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import test from "node:test";
+
+test("Neon-совместимый сценарий через PostgreSQL", { skip: !process.env.TEST_DATABASE_URL }, async t => {
+  process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+  process.env.JWT_SECRET = "separate-postgresql-test-secret";
+  process.env.ALLOW_REGISTRATION = "true";
+  const { migrate, pool, q } = await import("../server/db.js");
+  t.after(() => pool.end());
+  await q(`CREATE TABLE IF NOT EXISTS old_progress_fixture(value text PRIMARY KEY)`);
+  await q(`INSERT INTO old_progress_fixture VALUES ('untouched') ON CONFLICT DO NOTHING`);
+  await migrate();
+  await migrate();
+  assert.equal((await q("SELECT value FROM old_progress_fixture")).rows[0].value,"untouched");
+  assert.equal((await q("SELECT count(*)::int AS count FROM vacancy_sources WHERE canonical_key=ANY($1)",
+    [["frontendnoteschannel_ru","jscript_jobs","easy_frontend_tests","easy_javascript_ru","jsdevjob","job_webdev",
+      "runello_rus_frontend","forfrontend","g_jobbot","frontend_jobs_vakansii","fordev"]])).rows[0].count,11);
+  const { default: app } = await import("../server/app.js");
+  const server = app.listen(0,"127.0.0.1");
+  await once(server,"listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const username = `tester_${randomUUID().slice(0,8)}`;
+  const credentials = { username,password:"postgres-fixture-only" };
+  const register = await fetch(base+"/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(credentials)});
+  assert.equal(register.status,201);
+  const { user } = await register.json();
+  const cookie = register.headers.get("set-cookie").split(";")[0];
+  const api = (path, method, data) => fetch(base+path,{
+    method,headers:{ Cookie:cookie,"Content-Type":"application/json" },body: data === undefined ? undefined : JSON.stringify(data),
+  });
+  assert.equal((await api("/api/admin/sources")).status,403);
+  assert.equal((await api("/api/docs/course","PUT",{ c:{ html1_l0:true } })).status,200);
+  assert.deepEqual(await (await api("/api/docs/course")).json(),{ c:{ html1_l0:true } });
+  const vacancy = (await q("INSERT INTO vacancies(external_id,title,status) VALUES($1,'Fixture Frontend','active') RETURNING id",[randomUUID()])).rows[0];
+  await q(`INSERT INTO vacancy_skills(vacancy_id,skill_id,required) SELECT $1,id,true FROM skills WHERE slug='javascript'`,[vacancy.id]);
+  assert.ok((await (await api("/api/vacancies?q=Fixture")).json()).items.some(item=>item.id===vacancy.id));
+  assert.equal((await api(`/api/vacancies/${vacancy.id}/saved`,"PUT",{saved:true})).status,200);
+  assert.equal((await api(`/api/applications/${vacancy.id}`,"PUT",{status:"applied"})).status,409);
+  assert.equal((await api(`/api/applications/${vacancy.id}`,"PUT",{status:"interested",note:"Вернуться позже"})).status,200);
+  const attemptResponse=await api(`/api/assessment/vacancies/${vacancy.id}`,"POST",{});
+  assert.equal(attemptResponse.status,200);
+  const attempt=await attemptResponse.json();
+  assert.ok(attempt.questions.some(question=>Boolean(question.starter)));
+  assert.ok(attempt.questions.every(question=>!("expected" in question) && !("grader" in question)));
+  assert.equal((await (await api(`/api/assessment/vacancies/${vacancy.id}`,"POST",{})).json()).id,attempt.id);
+  for (const question of attempt.questions) {
+    const body=question.starter ? {questionId:question.id,code:"function solution(items) { return [...new Set(items)]; }"}
+      : {questionId:question.id,option:0};
+    assert.equal((await api(`/api/assessment/attempts/${attempt.id}/answers`,"PUT",body)).status,200);
+  }
+  const completion=await api(`/api/assessment/attempts/${attempt.id}/finish`,"POST",{});
+  assert.equal(completion.status,200,await completion.clone().text());
+  const report=await completion.json();
+  assert.equal(report.questions.find(question=>question.graded).graded.passed,3);
+  assert.equal((await api(`/api/letters/${vacancy.id}`,"PUT",{body:"Ручной черновик теста",language:"ru",length:"standard",tone:"neutral"})).status,200);
+  assert.equal((await api(`/api/applications/${vacancy.id}`,"PUT",{status:"applied"})).status,200);
+  assert.equal((await api("/api/career-stats")).status,200);
+  await q("UPDATE vacancies SET expires_at=now()-interval '1 second' WHERE id=$1",[vacancy.id]);
+  assert.equal((await api(`/api/vacancies/${vacancy.id}`)).status,404);
+  assert.ok(!(await (await api("/api/vacancies?q=Fixture")).json()).items.some(item=>item.id===vacancy.id));
+  assert.equal((await (await api("/api/vacancies/saved")).json()).items.find(item=>item.id===vacancy.id).current,false);
+  const applications = (await (await api("/api/applications")).json()).items;
+  assert.equal(applications.find(item=>item.vacancy_id===vacancy.id).note,"Вернуться позже");
+  assert.equal(applications.find(item=>item.vacancy_id===vacancy.id).current,false);
+  const { ingestTelegramUpdate }=await import("../server/sources/telegram.js");
+  const { syncSource }=await import("../server/sources/sync.js");
+  const source=(await q(`INSERT INTO vacancy_sources(adapter,canonical_key,kind,name,link,category,status,enabled,verified_at,telegram_chat_id)
+    VALUES('telegram',$1,'channel','Local source',$2,'vacancies','active',true,now(),-1000012345) RETURNING id`,
+  [`test_${username}`,`https://t.me/test_${username}`])).rows[0];
+  await q("INSERT INTO source_sync_state(source_id) VALUES($1)",[source.id]);
+  const updateId=1002, now=Math.floor(Date.now()/1000);
+  const sample={update_id:updateId,channel_post:{message_id:4,date:now,chat:{id:-1000012345,type:"channel"},
+    text:"Вакансия: Frontend для теста\nКомпания: Example"}};
+  assert.equal(await ingestTelegramUpdate(sample),false);
+  await q(`INSERT INTO source_permissions(source_id,evidence,can_collect,can_store,can_publish,can_publish_contacts,can_use_ai,retention_days)
+    VALUES($1,'Локальная фикстура',true,true,true,false,false,7)`,[source.id]);
+  assert.equal(await ingestTelegramUpdate(sample),true);
+  assert.equal(await ingestTelegramUpdate(sample),false);
+  const outcomes=await Promise.all([syncSource(source.id),syncSource(source.id)]);
+  assert.deepEqual(outcomes.map(outcome=>outcome.status).sort(),["ok","skipped"]);
+  const imported=await q("SELECT id,status FROM vacancies WHERE source_id=$1",[source.id]);
+  assert.equal(imported.rows.length,1);
+  assert.equal(imported.rows[0].status,"active");
+  await q(`UPDATE source_permissions SET can_publish=false WHERE source_id=$1`,[source.id]);
+  assert.equal((await api(`/api/vacancies/${imported.rows[0].id}`)).status,404);
+  await q("DELETE FROM vacancies WHERE source_id=$1",[source.id]);
+  await q("DELETE FROM vacancy_sources WHERE id=$1",[source.id]);
+  await q("DELETE FROM users WHERE id=$1",[user.id]);
+  await q("DELETE FROM vacancies WHERE id=$1",[vacancy.id]);
+});

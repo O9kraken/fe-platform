@@ -8,6 +8,16 @@ import {
   requireUser, requireAdmin, loginLimited, loginFailed, loginOk
 } from "./auth.js";
 import { aiHandler, aiEnabled, aiStatus } from "./ai.js";
+import { randomBytes } from "node:crypto";
+import { HttpError } from "./http.js";
+import { guardJson, rateLimit } from "./security.js";
+import { sourceRoutes } from "./sources/routes.js";
+import { adminVacancyRoutes, vacancyRoutes } from "./vacancies.js";
+import { profileRoutes } from "./profile.js";
+import { applicationRoutes } from "./applications.js";
+import { assessmentRoutes } from "./assessment.js";
+import { letterRoutes } from "./letters.js";
+import { careerAdminRoutes, careerStatsRoutes } from "./career-admin.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const REG_OPEN = (process.env.ALLOW_REGISTRATION ?? "true") !== "false";
@@ -22,14 +32,11 @@ app.use(express.json({ limit: "2mb" }));
 app.use((req, res, next) => {
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Referrer-Policy", "same-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  if (req.path.startsWith("/api/")) res.setHeader("Cache-Control", "no-store");
   next();
 });
-/* Изменяющие запросы принимаем только как JSON: простая защита от CSRF вместе с SameSite-cookie. */
-app.use("/api", (req, res, next) => {
-  if (["POST", "PUT", "PATCH", "DELETE"].includes(req.method) && !req.is("application/json"))
-    return res.status(415).json({ error: "Ожидается JSON" });
-  next();
-});
+app.use("/api", guardJson);
 
 const wrap = fn => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -38,14 +45,14 @@ app.get("/healthz", wrap(async (req, res) => { await q("SELECT 1"); res.json({ o
 /* ---------- аккаунт ---------- */
 app.get("/api/config", (req, res) => res.json({ registration: REG_OPEN, ai: aiEnabled() }));
 
-app.post("/api/auth/register", wrap(async (req, res) => {
+app.post("/api/auth/register", rateLimit({ windowMs: 900_000, max: 12 }), wrap(async (req, res) => {
   if (!REG_OPEN) return res.status(403).json({ error: "Регистрация закрыта. Попроси доступ у администратора." });
   const username = String(req.body?.username || "").trim();
   const password = String(req.body?.password || "");
   const displayName = String(req.body?.displayName || "").trim().slice(0, 60);
   if (!USERNAME_RE.test(username)) return res.status(400).json({ error: "Логин: 3–32 символа, латинские буквы, цифры, точка, дефис или подчёркивание." });
   if (isReserved(username)) return res.status(400).json({ error: "Этот логин занят." });
-  if (password.length < 8) return res.status(400).json({ error: "Пароль должен быть не короче 8 символов." });
+  if (password.length < 8 || Buffer.byteLength(password) > 72) return res.status(400).json({ error: "Пароль должен содержать минимум 8 символов и занимать до 72 байт." });
   try {
     const { rows } = await q(
       "INSERT INTO users (username, display_name, password_hash) VALUES ($1, $2, $3) RETURNING *",
@@ -58,10 +65,11 @@ app.post("/api/auth/register", wrap(async (req, res) => {
   }
 }));
 
-app.post("/api/auth/login", wrap(async (req, res) => {
+app.post("/api/auth/login", rateLimit({ windowMs: 900_000, max: 60 }), wrap(async (req, res) => {
   const username = String(req.body?.username || "").trim();
   const password = String(req.body?.password || "");
   const key = req.ip + "|" + username.toLowerCase();
+  if (!USERNAME_RE.test(username)) return res.status(401).json({ error: "Неверный логин или пароль." });
   if (loginLimited(key)) return res.status(429).json({ error: "Слишком много попыток. Подожди 15 минут." });
   const { rows } = await q("SELECT * FROM users WHERE lower(username) = lower($1)", [username]);
   const u = rows[0];
@@ -87,7 +95,7 @@ app.patch("/api/me", requireUser, wrap(async (req, res) => {
 app.post("/api/me/password", requireUser, wrap(async (req, res) => {
   const { oldPassword = "", newPassword = "" } = req.body || {};
   if (!(await checkPassword(String(oldPassword), req.user.password_hash))) return res.status(400).json({ error: "Текущий пароль неверный." });
-  if (String(newPassword).length < 8) return res.status(400).json({ error: "Новый пароль должен быть не короче 8 символов." });
+  if (String(newPassword).length < 8 || Buffer.byteLength(String(newPassword)) > 72) return res.status(400).json({ error: "Новый пароль должен содержать минимум 8 символов и занимать до 72 байт." });
   const { rows } = await q("UPDATE users SET password_hash = $1, token_version = token_version + 1 WHERE id = $2 RETURNING *",
     [await hashPassword(String(newPassword)), req.user.id]);
   setSession(res, rows[0]); // остальные устройства выйдут, это — останется в системе
@@ -119,6 +127,16 @@ app.put("/api/docs/:name", requireUser, wrap(async (req, res) => {
 /* ---------- наставник ---------- */
 app.post("/api/ai", requireUser, wrap(aiHandler));
 app.get("/api/ai/status", requireUser, requireAdmin, wrap(aiStatus));
+app.post("/api/ai/status", requireUser, requireAdmin, wrap(aiStatus));
+app.use("/api/admin/sources", requireUser, requireAdmin, rateLimit({ windowMs: 60_000, max: 60, key: req => req.user.id }), sourceRoutes);
+app.use("/api/vacancies", requireUser, vacancyRoutes);
+app.use("/api/candidate", requireUser, rateLimit({ windowMs: 60_000, max: 60, key: req => req.user.id }), profileRoutes);
+app.use("/api/applications", requireUser, applicationRoutes);
+app.use("/api/assessment", requireUser, rateLimit({ windowMs: 60_000, max: 100, key: req => req.user.id }), assessmentRoutes);
+app.use("/api/letters", requireUser, rateLimit({ windowMs: 60_000, max: 60, key: req => req.user.id }), letterRoutes);
+app.use("/api/admin/vacancies", requireUser, requireAdmin, adminVacancyRoutes);
+app.use("/api/admin/career", requireUser, requireAdmin, rateLimit({ windowMs:60_000,max:50,key:req=>req.user.id }), careerAdminRoutes);
+app.use("/api/career-stats", requireUser, careerStatsRoutes);
 
 /* ---------- админка ---------- */
 app.get("/api/admin/users", requireUser, requireAdmin, wrap(async (req, res) => {
@@ -144,8 +162,9 @@ app.patch("/api/admin/users/:id", requireUser, requireAdmin, wrap(async (req, re
   if (typeof req.body.disabled === "boolean") { vals.push(req.body.disabled); sets.push(`disabled = $${vals.length}`); sets.push("token_version = token_version + 1"); }
   let tempPassword = null;
   if (req.body.resetPassword) {
-    tempPassword = Math.random().toString(36).slice(2, 8) + "-" + Math.random().toString(36).slice(2, 8);
-    vals.push(await hashPassword(tempPassword)); sets.push(`password_hash = $${vals.length}`); sets.push("token_version = token_version + 1");
+    tempPassword = randomBytes(15).toString("base64url");
+    vals.push(await hashPassword(tempPassword)); sets.push(`password_hash = $${vals.length}`);
+    if (typeof req.body.disabled !== "boolean") sets.push("token_version = token_version + 1");
   }
   if (!sets.length) return res.status(400).json({ error: "Нечего менять" });
   vals.push(id);
@@ -182,8 +201,11 @@ app.use((req, res) => {
   res.status(404).json({ error: "Нет такого адреса" });
 });
 app.use((err, req, res, next) => {
-  console.error(err);
+  if (res.headersSent) return next(err);
+  if (err instanceof HttpError) return res.status(err.status).json({ error: err.message });
   if (err.type === "entity.too.large") return res.status(413).json({ error: "Слишком большой объём данных" });
+  if (err.type === "entity.parse.failed") return res.status(400).json({ error: "Некорректный JSON." });
+  console.error("Ошибка обработки запроса", req.method, err.code || "internal_error");
   res.status(500).json({ error: "Ошибка сервера. Попробуй ещё раз." });
 });
 
