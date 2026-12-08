@@ -843,6 +843,48 @@ console.log(calculateEstimate(lines, true));`},
 const lines = [{ unitPrice: 20000, quantity: 2 }, { unitPrice: 5000, quantity: 1 }];
 console.log(calculateEstimate(lines, true));`}},
 
+{id:"workshop-service-filter",l:"js4",t:"Исправь фильтры в каталоге команды",mode:"js",optional:true,
+ task:"Почини <code>filterServices(list, query, category)</code>. При выдаче должны выполняться оба условия: название содержит запрос и категория совпадает. Категория <code>all</code> подходит любой услуге. Нормализуй регистр и пробелы по краям запроса, сохрани порядок и исходный массив.",
+ files:{js:`const services = [
+  { id: "site", title: "Учебный сайт", category: "web" },
+  { id: "form", title: "Страница обратной связи", category: "web" },
+  { id: "review", title: "Проверка сайта и портфолио", category: "review" },
+];
+
+function filterServices(list, query, category) {
+  const search = query.toLowerCase();
+  return list.filter(item =>
+    item.title.toLowerCase().includes(search) || category === "all" || item.category === category
+  );
+}
+
+console.log(filterServices(services, "сайт", "web"));`},
+ hints:["Запиши два логических результата отдельно: совпало ли название и подходит ли категория.","Категория all подходит любому элементу, но совпадение названия всё равно нужно проверить. Удали пробелы по краям через trim()."],
+ tests:[["Поиск без категории различает совпадение и промах",`const hits = filterServices(services, 'сайт', 'all').map(item => item.id);
+          return hits.join(',') === 'site,review' && filterServices(services, 'доставка', 'all').length === 0;`],
+        ["Поиск и категория применяются одновременно",`return filterServices(services, 'сайт', 'web').map(item => item.id).join(',') === 'site';`],
+        ["Регистр и пробелы по краям не меняют результат",`return filterServices(services, '  САЙТ  ', 'review').map(item => item.id).join(',') === 'review';`],
+        ["Пустой поиск оставляет категорию и сохраняет исходные данные",`const frozen = Object.freeze(services.map(item => Object.freeze({ ...item })));
+          return filterServices(frozen, '', 'web').map(item => item.id).join(',') === 'site,form'
+            && filterServices(frozen, '', 'all').map(item => item.id).join(',') === 'site,form,review'
+            && frozen.map(item => item.id).join(',') === 'site,form,review';`]],
+ sol:{js:`const services = [
+  { id: "site", title: "Учебный сайт", category: "web" },
+  { id: "form", title: "Страница обратной связи", category: "web" },
+  { id: "review", title: "Проверка сайта и портфолио", category: "review" },
+];
+
+function filterServices(list, query, category) {
+  const search = query.trim().toLowerCase();
+  return list.filter(item => {
+    const matchesText = item.title.toLowerCase().includes(search);
+    const matchesCategory = category === "all" || item.category === category;
+    return matchesText && matchesCategory;
+  });
+}
+
+console.log(filterServices(services, "сайт", "web"));`}},
+
 {id:"w13e2",l:"js4",t:"Группировка по категориям",mode:"js",
  task:"Напиши:\n- <code>groupNames(list)</code> → объект вида <code>{ \"сайты\": [\"Лендинг\", \"Магазин\"], ... }</code>\n- <code>mostExpensive(list)</code> → объект самой дорогой услуги",
  files:{js:`const services = [

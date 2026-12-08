@@ -1106,7 +1106,10 @@ function labRun(withTests){
     tests: withTests ? cfg.tests : null,
     onLog: d => { const t = d.a.join(" "); addLog(d.k, t); if(d.k === "error") Lab.lastErrors.push(t); },
     onCompileError: e => { addLog("error", e); Lab.lastErrors.push(e); },
-    onTests: res => onResults(res),
+    onTests: res => {
+      if(typeof recordWorkshopCheck === "function") recordWorkshopCheck(cfg.id, files, res);
+      onResults(res);
+    },
     onResp: d => {
       if(d.error){ addLog("error", d.error); return; }
       const r = d.r; if(r.timeout){ addLog("error", "← нет ответа (таймаут 2 с)"); return; }
@@ -1236,7 +1239,11 @@ function openExercise(id){
   openLab({
     kind:"ex", id, title:ex.t, sub:`${posOf(ex.l) ? "Неделя " + posOf(ex.l) : (LES[ex.l] || {}).t || ""} · ${MODE_LABEL[ex.mode]}${ex.ai ? " · задача от наставника" : ""}`,
     mode:ex.mode, files:drafts[id] || starter, starter, prelude:ex.prelude, delay:ex.delay, tests:ex.tests, schema:ex.schema, task:ex.task,
-    onSave: f => { drafts[id] = f; Store.save("code"); }
+    onSave: f => {
+      if(typeof invalidateWorkshopCheck === "function") invalidateWorkshopCheck(id, drafts[id]?.js ?? starter.js, f.js);
+      drafts[id] = f;
+      Store.save("code");
+    }
   });
 }
 function snips(){ const s = Store.get("snips"); s.items = s.items || []; return s; }
@@ -1376,7 +1383,7 @@ function setView(v){
 function showAcademyLocation(hash, focus = false){
   const projectMatch = /^#project\/([a-z0-9-]+)$/.exec(hash);
   const project = projectSectionEnabled && projectMatch && findAcademyProject(projectMatch[1]);
-  if(projectSectionEnabled && (hash === "#projects" || project)){
+  if(projectSectionEnabled && (hash === "#projects" || (hash === "#workshop" && typeof renderWorkshop === "function") || project)){
     independentLesson = null;
     selectedProject = project || null;
     setView("projects");
@@ -1465,7 +1472,7 @@ document.addEventListener("click", e => {
     } else {
       if(tab.dataset.tab === "route" && independentLesson) go(sel);
       else {
-        if(/^#(?:courses|projects)$|^#(?:course|project)\//.test(location.hash)){
+        if(/^#(?:courses|projects|workshop)$|^#(?:course|project)\//.test(location.hash)){
           independentLesson=null;
           history.replaceState(null,"",`#${tab.dataset.tab}`);
         }

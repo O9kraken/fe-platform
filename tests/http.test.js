@@ -64,4 +64,8 @@ test("учебный мини-сайт отдаёт связанные стра�
   assert.equal(catalog.status, 200);
   assert.match(catalog.headers.get("content-type"), /^application\/json/);
   assert.equal((await catalog.json()).length, 3);
+  const workshop = new URL("../workshop/service-filters/service-filters.bundle", base);
+  const bundle = await fetch(workshop);
+  assert.equal(bundle.status, 200);
+  assert.match((await bundle.text()).slice(0, 40), /^# v[23] git bundle/);
 });

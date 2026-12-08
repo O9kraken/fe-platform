@@ -15,6 +15,10 @@ function safeProjectUrl(value) {
 
 function renderProjects() {
   const root = $("#tab-projects");
+  if (location.hash === "#workshop" && typeof renderWorkshop === "function") {
+    renderWorkshop(root);
+    return;
+  }
   if (selectedProject) {
     renderProjectDetails(root, selectedProject);
     return;
@@ -24,7 +28,8 @@ function renderProjects() {
     `<option value="${id}" ${id === selected ? "selected" : ""}>${esc(title)}</option>`).join("");
   root.innerHTML = `
     <header class="academy-intro"><div><h2 tabindex="-1">Учебные проекты</h2>
-      <p>Выбери постановку, проходи этапы и проверяй результат по критериям приёмки.</p></div></header>
+      <p>Выбери постановку, проходи этапы и проверяй результат по критериям приёмки.</p></div>
+      ${typeof renderWorkshop === "function" ? '<a class="btn ghost" href="#workshop">Работа в команде</a>' : ""}</header>
     <form class="academy-filters project-filters" aria-label="Фильтры проектов">
       <label>Поиск проекта<input type="search" name="query" value="${esc(projectFilters.query)}" maxlength="100"></label>
       <label>Направление<select name="category"><option value="">Все направления</option>${options({frontend:"Frontend",backend:"Backend",fullstack:"Fullstack"}, projectFilters.category)}</select></label>

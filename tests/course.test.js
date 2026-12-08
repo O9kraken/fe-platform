@@ -55,7 +55,7 @@ test("курс сохраняет идентификаторы, рабочие �
   for (const exercise of EX.filter(item=>item.topic !== undefined)) {
     assert.ok(LES[exercise.l].learn[exercise.topic], exercise.id);
   }
-  for (const id of ["html-contact-repair", "css-card-spacing", "w5e2", "css-service-grid", "w9e2", "js-quote-quantity", "js-quote-total", "js-quote-events", "js-quote-fetch"]) {
+  for (const id of ["html-contact-repair", "css-card-spacing", "w5e2", "css-service-grid", "w9e2", "js-quote-quantity", "js-quote-total", "js-quote-events", "js-quote-fetch", "workshop-service-filter"]) {
     const exercise = EX.find(item => item.id === id);
     assert.ok(exercise?.sol && exercise.tests.length);
     for (const [, body] of exercise.tests) assert.doesNotThrow(() => new vm.Script(`(async () => {\n${body}\n})`), id);
@@ -108,4 +108,14 @@ test("позиция чтения заносится отдельно для к�
   assert.equal(read("js6").expanded, true);
   assert.equal(read("web"), null);
   assert.equal(read("html1"), null);
+});
+
+test("учебное ревью требует рабочую ветку, описание и проверенный код", () => {
+  const source = readFileSync(new URL("../public/js/workshop.js", import.meta.url), "utf8");
+  const review = vm.runInNewContext(`${source}\nworkshopReview`);
+  const draft = { branch: "fix/catalog-filters", problem: "Поиск и категория дают лишнюю карточку", changes: "Объединил фильтры через И", verification: "Четыре теста" };
+  assert.equal(review({}).length, 5);
+  assert.equal(review({ ...draft, check: { passed: 3, total: 4 } }).length, 1);
+  assert.equal(review({ ...draft, branch: "main", check: { passed: 4, total: 4 } }).length, 1);
+  assert.equal(review({ ...draft, check: { passed: 4, total: 4 } }).length, 0);
 });
