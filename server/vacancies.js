@@ -2,7 +2,9 @@ import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { q, transaction } from "./db.js";
-import { handle, HttpError, identifier, parse } from "./http.js";
+import { handle, HttpError, httpsUrl, identifier, optionalText, parse, textField } from "./http.js";
+import { generateStructured } from "./ai.js";
+import { rateLimit } from "./security.js";
 import { vacancyFields } from "./sources/normalize.js";
 import { audit } from "./sources/routes.js";
 
@@ -124,6 +126,33 @@ vacancyRoutes.put("/:id/saved", handle(async (req, res) => {
 }));
 
 export const adminVacancyRoutes = Router();
+const importText = z.object({ text: textField(6000), originalUrl: textField(1200), approved: z.literal(true) }).strict();
+const importResult = z.object({
+  title: optionalText(240), company: optionalText(160), location: optionalText(160), experience_text: optionalText(160),
+  description: optionalText(2500), responsibilities: optionalText(1500),
+}).strict();
+const telegramDomain = /(?:^|\.)(?:t\.me|telegram\.me|telegram\.dog|telegram\.org|telegra\.ph|graph\.org)$/i;
+const telegramLink = /(?:^|[^\p{L}\p{N}-])(?:t\.me|telegram\.(?:me|dog|org)|telegra\.ph|graph\.org)\//iu;
+
+adminVacancyRoutes.post("/extract", rateLimit({ windowMs:60_000, max:8, key:req=>req.user.id }), handle(async (req,res) => {
+  const { text, originalUrl } = parse(importText, req.body);
+  const origin = httpsUrl(originalUrl);
+  if (!origin) throw new HttpError(400,"Укажите HTTPS-ссылку на оригинальную вакансию работодателя.");
+  if (telegramDomain.test(origin.hostname.replace(/\.$/,"")) || telegramLink.test(text)) {
+    throw new HttpError(400,"Для разбора используйте исходный текст работодателя вне Telegram.");
+  }
+  const plain = value => value.replace(/\s+/gu," ").trim().toLowerCase();
+  const source = plain(text);
+  const draft = await generateStructured({
+    user:req.user, task:"vacancy_import", maxTokens:1700, data:{text},
+    schema:importResult.refine(result=>Object.values(result).every(value=>!value || source.includes(plain(value)))),
+    instructions:"Извлеки данные только одной вакансии. Верни JSON с ключами title, company, location, experience_text, description, responsibilities. Для каждого поля используй непрерывный дословный фрагмент исходного текста. Не добавляй ссылки, контакты, выводы или сведения от себя. Если поле отсутствует или обнаружено несколько вакансий, верни null для соответствующих полей. Для нескольких вакансий и текста без вакансии верни null во всех полях.",
+  });
+  if (!draft.title) throw new HttpError(422,"Нужен текст одного объявления с указанной должностью.");
+  res.setHeader("Cache-Control","no-store");
+  res.json({...draft,original_url:origin.href,status:"review"});
+}));
+
 adminVacancyRoutes.get("/", handle(async (req,res) => {
   const after = req.query.after ? parse(identifier,req.query.after) : null;
   const { rows } = await q(`${details} WHERE ($2::bigint IS NULL OR v.id<$2) ORDER BY v.id DESC LIMIT 51`, [req.user.id,after]);

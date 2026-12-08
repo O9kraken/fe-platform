@@ -94,10 +94,31 @@
   async function showVacancies(body){
     const {skills}=await jobOptions();
     body.append(node("details",{className:"career-card"},node("summary",{},"Добавить вакансию работодателя"),vacancyForm({},skills)));
+    body.append(node("details",{className:"career-card"},node("summary",{},"Разобрать текст вакансии с ИИ"),vacancyImport(skills)));
     const output=list(status("Загружаю…"));
     body.append(output);
     await cursorPage(output,"/api/admin/vacancies",v=>node("details",{className:"career-card"},
       node("summary",{},`${v.title} · ${translated(vacancyStates,v.status)}${v.current?"":" · скрыта из выдачи"}`),vacancyForm(v,skills)),"Вакансий пока нет.");
+  }
+
+  function vacancyImport(skills){
+    const preview=node("div",{className:"career-view"});
+    const form=node("form",{className:"career-form"},
+      field("Оригинал на сайте работодателя",input("originalUrl","",{type:"url",maxlength:1200,required:true})),
+      field("Текст одной вакансии",textarea("text","",6000)),
+      hint("Уберите имена контактных лиц, телефоны и личные адреса. Вставьте исходный текст работодателя вне Telegram."),
+      check("approved","Подтверждаю право передать этот текст настроенным провайдерам ИИ"));
+    form.elements.text.required=true;
+    form.elements.approved.required=true;
+    submit(form,async(_,message)=>{
+      message.textContent="Разбираю текст…";
+      const draft=await api("POST","/api/admin/vacancies/extract",{
+        text:val(form,"text"),originalUrl:val(form,"originalUrl"),approved:form.elements.approved.checked,
+      });
+      preview.replaceChildren(hint("Сверьте поля с первоисточником и заполните остальные перед сохранением."),vacancyForm(draft,skills));
+      message.textContent="Черновик готов.";
+    },"Подготовить черновик");
+    return node("div",{className:"career-view"},form,preview);
   }
 
   const vacancyInputs=[

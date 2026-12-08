@@ -21,7 +21,7 @@ const budget = (value, fallback) => Number.isSafeInteger(Number(value)) && Numbe
 const DAILY = budget(env.AI_DAILY_LIMIT,30);
 const GLOBAL_DAILY = budget(env.AI_GLOBAL_DAILY_LIMIT,500);
 const TOKENS_DAILY = budget(env.AI_TOKEN_BUDGET_DAILY,350_000);
-const TASK_LIMITS = { mentor:DAILY, questions:4, practice:4, analysis:4, material:3, plan:4, letter:6, diagnostic:3 };
+const TASK_LIMITS = { mentor:DAILY, questions:4, practice:4, analysis:4, material:3, plan:4, letter:6, diagnostic:3, vacancy_import:4 };
 const PROVIDER_LIMITS = { gigachat:60, groq:150, openrouter:45, custom:30, deepseek:40, anthropic:40 };
 const MAX_ACTIVE = budget(env.AI_MAX_ACTIVE,3);
 let active = 0;

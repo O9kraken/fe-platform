@@ -14,9 +14,14 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   const model=createServer(async (req,res)=>{
     const chunks=[];
     for await (const chunk of req) chunks.push(chunk);
-    aiRequests.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+    const request = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+    aiRequests.push(request);
+    const data = JSON.parse(request.messages.at(-1).content);
+    const output = data.text
+      ? {title:"Fixture Frontend Engineer",company:data.text.includes("Пример Студия") ? "Пример Студия" : "Выдуманная компания",location:null}
+      : {opening:0,facts:["personalProjects"]};
     res.setHeader("Content-Type","text/event-stream");
-    const body=JSON.stringify({opening:0,facts:["personalProjects"]});
+    const body=JSON.stringify(output);
     res.end(`data: ${JSON.stringify({choices:[{delta:{content:body}}]})}\n\ndata: [DONE]\n\n`);
   }).listen(0,"127.0.0.1");
   await once(model,"listening");
@@ -97,7 +102,30 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   assert.equal(applications.find(item=>item.vacancy_id===vacancy.id).note,"Вернуться позже");
   assert.equal(applications.find(item=>item.vacancy_id===vacancy.id).current,false);
   assert.equal((await api("/api/admin/career/settings/ai","PATCH",{requestLimit:50,tokenLimit:10000})).status,403);
+  const extractPath="/api/admin/vacancies/extract";
+  const importInput={text:"Fixture Frontend Engineer\nКоманда: Пример Студия",originalUrl:"https://jobs.example/frontend",approved:true};
+  assert.equal((await api(extractPath,"POST",importInput)).status,403);
   await q("UPDATE users SET role='admin' WHERE id=$1",[user.id]);
+  assert.equal((await api(extractPath,"POST",{...importInput,approved:false})).status,400);
+  assert.equal((await api(extractPath,"POST",{...importInput,originalUrl:"https://t.me/fixture/1"})).status,400);
+  assert.equal((await api(extractPath,"POST",{...importInput,text:importInput.text+"\nhttps://t.me/fixture/1"})).status,400);
+  assert.equal(aiRequests.length,1);
+  assert.equal((await api(extractPath,"POST",{...importInput,text:"Fixture Frontend Engineer"})).status,502);
+  const extraction=await api(extractPath,"POST",importInput);
+  assert.equal(extraction.status,200,await extraction.clone().text());
+  const draft=await extraction.json();
+  assert.equal(draft.title,"Fixture Frontend Engineer");
+  assert.equal(draft.company,"Пример Студия");
+  assert.equal(draft.location,null);
+  assert.equal(draft.original_url,importInput.originalUrl);
+  assert.equal(draft.status,"review");
+  assert.deepEqual(JSON.parse(aiRequests.at(-1).messages.at(-1).content),{text:importInput.text});
+  assert.equal((await q("SELECT id FROM vacancies WHERE original_url=$1",[draft.original_url])).rowCount,0);
+  const savedDraft=await api("/api/admin/vacancies","POST",{title:draft.title,company:draft.company,originalUrl:draft.original_url,status:draft.status});
+  assert.equal(savedDraft.status,201);
+  const draftId=(await savedDraft.json()).id;
+  assert.equal((await api(`/api/vacancies/${draftId}`)).status,404);
+  await q("DELETE FROM vacancies WHERE id=$1",[draftId]);
   const settings=await (await api("/api/admin/career/settings")).json();
   assert.deepEqual(settings.sync_hours_utc,[6,18]);
   const address=`@test_${username}`;

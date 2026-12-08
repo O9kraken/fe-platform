@@ -34,6 +34,7 @@
 | `PUT /api/admin/sources/:id/permission` | Разрешение с основанием, допустимыми операциями и сроком хранения |
 | `POST /api/admin/sources/:id/verify`, `/diagnostic`, `GET /api/admin/sources/:id/runs` | Проверка, диагностика и журнал источника |
 | `GET/POST /api/admin/vacancies`, `PUT /api/admin/vacancies/:id` | Модерация вакансий |
+| `POST /api/admin/vacancies/extract` | Подготовка черновика из исходного текста работодателя. Принимает `text`, `originalUrl`, `approved: true`. Возвращает извлечённые поля для проверки и ручного сохранения |
 | `GET/PUT /api/admin/career/settings` | Часы обработки в UTC и минимальный балл готовности |
 | `PATCH /api/admin/career/settings/ai` | Установить дневной лимит запросов и бюджет токенов в пределах серверной квоты |
 | `GET/POST /api/admin/career/questions`, `PUT /api/admin/career/questions/:id` | Банк вопросов и версии |
