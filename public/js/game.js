@@ -208,6 +208,8 @@ function renderToday(){
   const routePercent = coursePct();
   const vizId = cur && (VIZ_FOR[cur.id] || [])[0];
   const exRec = step?.ex || (cur && exOf(cur.id).find(exercise=>exercise.optional && !S.ex[exercise.id]?.passed));
+  const project = typeof projectSectionEnabled !== "undefined" && projectSectionEnabled && trackIds().map(projectForLesson).find(item => item &&
+    projectProgress(item, Store.get(projectDocument(item))).status !== "complete" && !(S.c[`${item.lesson}_do`] && S.c[`${item.lesson}_ck`]));
   const unlocked = ACH.filter(a => S.ach[a.id]).length;
   $("#tab-today").innerHTML = `
   <section class="today-hero" style="--c:var(${cur ? MODULES[cur.mod].c : "--accent"})">
@@ -218,6 +220,7 @@ function renderToday(){
         <button class="th-next" data-goweek="${step.n}" data-resume="${step.section}" ${step.topic !== undefined ? `data-topic="${step.topic}"` : ""} ${step.ex ? `data-exercise="${step.ex.id}"` : ""}>${glyph(cur.mod, "lg")}<span><small>${esc(MODULES[cur.mod].name)}</small><b>${esc(cur.t)}</b><em>${esc(step.label)}</em></span><i>${firstStep ? "Начать" : "Продолжить"} →</i></button>`
         : `<p class="th-lead">Обязательные шаги маршрута отмечены. Можно повторить курс или перейти к подготовке к работе.</p><div class="row"><button class="btn cta" data-tab="ready">Подготовка к работе</button><button class="btn ghost" data-tab="courses">Курсы</button></div>`}
       <div class="th-pct"><div class="bar"><i style="width:${routePercent}%"></i></div><span>${routePercent}% направления</span></div>
+      ${project ? `<a class="today-project" href="${projectHref(project)}">Ближайший проект · ${esc(project.title)}</a>` : ""}
     </div>
     <div class="th-goal">
       <div class="th-ring">${ring(xpToday() / S.goal, 132, 12)}<div><b>${xpToday()}</b><span>из ${S.goal} XP</span></div></div>

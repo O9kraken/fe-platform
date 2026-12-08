@@ -194,7 +194,13 @@ vendor("/vendor/babel", "@babel/standalone");
 vendor("/vendor/react", "react/umd");
 vendor("/vendor/react-dom", "react-dom/umd");
 vendor("/vendor/sqljs", "sql.js/dist");
-app.use(express.static(path.join(ROOT, "public"), { extensions: ["html"], maxAge: "5m" }));
+app.use(express.static(path.join(ROOT, "public"), {
+  extensions: ["html"],
+  maxAge: "5m",
+  setHeaders(res, filename) {
+    if (path.extname(filename) === ".html") res.setHeader("Cache-Control", "no-cache");
+  },
+}));
 
 app.use("/api", (req, res) => res.status(404).json({ error: "Нет такого адреса" }));
 app.use((req, res) => {

@@ -60,6 +60,7 @@ function renderAcademyProgram(root, course) {
   const start = nextStudyStep(ids,S,LES,exOf,wp)?.id || ids[0];
   const progress = academyProgress(course,S,wp,exOf);
   const project = LES[course.project];
+  const projectBrief = typeof projectSectionEnabled !== "undefined" && projectSectionEnabled && projectForLesson(project.id);
   root.innerHTML = `
     <a class="academy-back" href="#courses">← Все курсы</a>
     <header class="academy-intro"><div><p class="hint">${esc(ACADEMY_CATEGORIES[course.category])} · ${esc(ACADEMY_LEVELS[course.level])} · ${course.hours.join("–")} ч</p>
@@ -74,7 +75,7 @@ function renderAcademyProgram(root, course) {
       <aside class="academy-outcomes"><h3>Что получится</h3><ul>${course.outcomes.map(outcome=>`<li>${esc(outcome)}</li>`).join("")}</ul>
         ${course.needs.length ? `<h3>Перед курсом</h3><ul>${course.needs.map(id=>{ const prev=academyCourse(id); return `<li><a href="${academyHref(prev)}">${esc(prev.title)}</a></li>`; }).join("")}</ul>` : ""}
         <h3>Итоговый проект</h3><p>${esc(project.do)}</p><p><strong>Как проверить:</strong> ${esc(project.check)}</p>
-        <a href="${academyHref(course,project.id)}">Открыть урок с проектом</a>
+        ${projectBrief ? `<a href="${projectHref(projectBrief)}">Открыть постановку и этапы</a>` : `<a href="${academyHref(course,project.id)}">Открыть урок с проектом</a>`}
       </aside>
     </div>`;
 }

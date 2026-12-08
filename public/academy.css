@@ -41,6 +41,14 @@
 .vz-terminal-form :is(input,button){min-height:44px}
 .vz-terminal-output{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere;min-height:56px}
 .route .viz{scroll-margin-block-start:155px}
+.project-filters{grid-template-columns:1.4fr repeat(2,minmax(0,1fr))}
+.project-step p{margin:8px 0 0}
+.project-step .ck{min-height:44px;align-items:center;padding:6px 0}
+.project-portfolio{display:grid;gap:8px;margin-top:18px}
+.project-portfolio label{display:grid;gap:5px}
+.project-portfolio input{width:100%;min-height:44px}
+.project-portfolio p{margin:0}
+.today-project{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--accent);font-size:14px}
 
 @media(max-width:850px){.academy-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){
@@ -50,4 +58,5 @@
   .academy-program{grid-template-columns:1fr;gap:10px}
   .academy-module li{align-items:flex-start}
   .academy-module li span{padding-block:8px}
+  .project-filters{grid-template-columns:1fr}
 }

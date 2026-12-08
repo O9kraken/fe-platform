@@ -762,6 +762,7 @@ function exCard(ex, withWeek){
 function renderWeek(){
   const {n,w,total,course} = studySelection();
   const id = w.id, m = MODULES[w.mod], p = wp(id);
+  const project = projectSectionEnabled && projectForLesson(id);
   const jr = S.j[id] || {};
   const deep = Store.get("deep-" + id);
   const modNo = course ? course.modules.findIndex(([,ids])=>ids.includes(id)) + 1 : trackRuns().findIndex(r => r.items.some(x => x.id === id)) + 1;
@@ -808,6 +809,7 @@ function renderWeek(){
   </div>
   <div class="sec" id="sec-project"><h3><span class="n">03</span>Проект и контрольная точка</h3>
     <ul class="checks task"><li>${ckItem(`${id}_do`, `<b>Сделать</b>${esc(w.do)}`)}</li><li>${ckItem(`${id}_ck`, `<b>Контроль</b>${esc(w.check)}`)}</li></ul>
+    ${project ? `<p><a class="btn sm ghost" href="${projectHref(project)}">Открыть этапы проекта</a></p>` : ""}
   </div>
   <div class="sec" id="sec-quiz"><h3><span class="n">04</span>Проверь себя</h3><div class="quiz">${qs}</div></div>
   <div class="sec" id="sec-res"><h3><span class="n">05</span>Ресурсы недели</h3>
@@ -1336,6 +1338,7 @@ function rerender(){
   if(view === "ready") renderReady();
   if(view === "today") renderToday();
   if(view === "courses") renderAcademy();
+  if(view === "projects") renderProjects();
   if(view === "cards") renderCards();
   if(view === "route"){ renderWeek(); if(!$("#mapDrawer").hidden) renderRail(); }
   if(view === "practice") renderPractice();
@@ -1344,7 +1347,8 @@ function rerender(){
   if(view === "admin") renderAdmin();
   if(Career.views[view]) Career.views[view]();
 }
-const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", courses:"Курсы", practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики", vacancies:"Вакансии", applications:"Мои отклики", candidate:"Профиль соискателя", assessment:"Технический тест", sources:"Источники информации"};
+const projectSectionEnabled = Boolean($("#tab-projects")) && typeof findAcademyProject === "function" && typeof renderProjects === "function";
+const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", courses:"Курсы", ...(projectSectionEnabled ? {projects:"Проекты"} : {}), practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики", vacancies:"Вакансии", applications:"Мои отклики", candidate:"Профиль соискателя", assessment:"Технический тест", sources:"Источники информации"};
 const ADMIN_VIEWS = new Set(["admin","sources"]);
 const HASH_VIEW = /^#(today|route|practice|cards|play|gloss|method|ready|account|admin|vacancies|applications|candidate|sources)$/;
 function setView(v){
@@ -1360,6 +1364,16 @@ function setView(v){
   rerender();
 }
 function showAcademyLocation(hash, focus = false){
+  const projectMatch = /^#project\/([a-z0-9-]+)$/.exec(hash);
+  const project = projectSectionEnabled && projectMatch && findAcademyProject(projectMatch[1]);
+  if(projectSectionEnabled && (hash === "#projects" || project)){
+    independentLesson = null;
+    selectedProject = project || null;
+    setView("projects");
+    if(focus) $("#tab-projects h2")?.focus({preventScroll:true});
+    window.scrollTo({top:0});
+    return true;
+  }
   if(hash === "#courses"){
     independentLesson = null;
     selectedAcademyCourse = null;
@@ -1434,13 +1448,14 @@ document.addEventListener("click", e => {
   const tr = t.closest("[data-track]"); if(tr){ S.track = tr.dataset.track; sel = Math.min(sel, trackLen()); if(view === "route") sel = calWeek(); saveCourse(); renderOther(); rerender(); toast("Направление: " + TRACKS[S.track].name); return; }
   const gv = t.closest("[data-goview]"); if(gv){ setView(gv.dataset.goview); window.scrollTo({top:0, behavior:"smooth"}); return; }
   const tab = t.closest("[data-tab]"); if(tab){
-    if(tab.dataset.tab === "courses"){
-      if(location.hash === "#courses") showAcademyLocation("#courses");
-      else location.hash = "#courses";
+    if(["courses","projects"].includes(tab.dataset.tab)){
+      const hash = `#${tab.dataset.tab}`;
+      if(location.hash === hash) showAcademyLocation(hash);
+      else location.hash = hash;
     } else {
       if(tab.dataset.tab === "route" && independentLesson) go(sel);
       else {
-        if(/^#courses?$|^#course\//.test(location.hash)){
+        if(/^#(?:courses|projects)$|^#(?:course|project)\//.test(location.hash)){
           independentLesson=null;
           history.replaceState(null,"",`#${tab.dataset.tab}`);
         }
@@ -1530,7 +1545,7 @@ addEventListener("hashchange", () => {
     if(v[1] === "route") independentLesson = null;
     setView(v[1]);
   }
-  else if(!h && (view === "courses" || independentLesson)){ independentLesson=null; setView("today"); }
+  else if(!h && (view === "courses" || view === "projects" || independentLesson)){ independentLesson=null; setView("today"); }
 });
 (async () => {
   try{ const me = await api("GET", "/api/me"); await startApp(me); }

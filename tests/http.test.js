@@ -11,7 +11,11 @@ test("лендинг, вход, защита документов и 404 дос�
   await once(server, "listening");
   t.after(() => new Promise(resolve => server.close(resolve)));
   const base = `http://127.0.0.1:${server.address().port}`;
-  for (const path of ["/", "/app"]) assert.equal((await fetch(base + path)).status, 200);
+  for (const path of ["/", "/app"]) {
+    const response = await fetch(base + path);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("cache-control"), "no-cache");
+  }
   for (const path of ["/api/me", "/api/docs", "/api/admin/users"]) {
     assert.equal((await fetch(base + path)).status, 401, path);
   }

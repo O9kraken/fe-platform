@@ -5,7 +5,7 @@ import test from "node:test";
 
 test("курс сохраняет идентификаторы, рабочие ссылки и форматы лаборатории", () => {
   const context = vm.createContext({});
-  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more", "interview-practice", "academy-data", "visuals"];
+  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more", "interview-practice", "academy-data", "visuals", "projects-data"];
   for (const script of scripts) {
     const url = new URL(`../public/js/${script}.js`, import.meta.url);
     vm.runInContext(readFileSync(url, "utf8"), context, { filename: url.pathname });
@@ -60,6 +60,18 @@ test("курс сохраняет идентификаторы, рабочие �
     assert.ok(exercise?.sol && exercise.tests.length);
     for (const [, body] of exercise.tests) assert.doesNotThrow(() => new vm.Script(`(async () => {\n${body}\n})`), id);
   }
+  const { ACADEMY_PROJECTS, projectProgress } = vm.runInContext("({ ACADEMY_PROJECTS, projectProgress })", context);
+  assert.equal(new Set(ACADEMY_PROJECTS.map(project => project.id)).size, ACADEMY_PROJECTS.length);
+  for (const project of ACADEMY_PROJECTS) {
+    assert.ok(ids.has(project.lesson) && project.lessons.every(id => ids.has(id)), project.id);
+    assert.equal(new Set(project.steps.map(([id]) => id)).size, project.steps.length);
+    assert.ok(project.steps.every(step => step.length === 4 && step.every(Boolean)), project.id);
+  }
+  const project = ACADEMY_PROJECTS[0];
+  const firstStep = project.steps[0][0];
+  assert.equal(projectProgress(project, { obsolete: true, [firstStep]: "true" }).done, 0);
+  assert.equal(projectProgress(project, { [firstStep]: true }).status, "started");
+  assert.equal(projectProgress(project, Object.fromEntries(project.steps.map(([id]) => [id, true]))).status, "complete");
 });
 
 test("учебный терминал различает текущую, соседнюю и вложенную папки", () => {
