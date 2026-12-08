@@ -179,15 +179,7 @@ function renderOnb(){
 
 /* ---------- главная «Сегодня» ---------- */
 function nextStep(){
-  const n = calWeek();
-  for(let k = 1; k <= trackLen(); k++){
-    const id = trackIds()[k - 1], l = LES[id];
-    const items = [...l.learn.map((t, i) => [`${id}_l${i}`, t]), [`${id}_do`, "Проект недели: " + l.do], [`${id}_ck`, "Контрольная точка: " + l.check]];
-    const ex = exOf(id).find(e => !(S.ex[e.id] && S.ex[e.id].passed));
-    const it = items.find(([key]) => !S.c[key]);
-    if(ex || it) return {n:k, id, ex, it, behind: k < n};
-  }
-  return null;
+  return nextStudyStep(trackIds(),S,LES,exOf,wp);
 }
 function deckCards(){
   const ids = trackIds(); let upto = calWeek();
@@ -206,24 +198,26 @@ function cardQueue(){
   return {due, fresh, deck};
 }
 function renderToday(){
-  const t = TRACKS[trackKey()], n = calWeek(), step = nextStep(), x = xp(), L = levelOf(x);
+  const t = TRACKS[trackKey()], step = nextStep(), x = xp(), L = levelOf(x);
   const q = cardQueue();
   const days = Array.from({length:7}, (_, i) => { const d = new Date(); d.setDate(d.getDate() - 6 + i); return {k:dayKey(d), w:["вс","пн","вт","ср","чт","пт","сб"][d.getDay()], v:S.xpDay[dayKey(d)] || 0, on:!!S.days[dayKey(d)], rest:!planned(d)}; });
   const pw = planWeek(), restToday = !planned(new Date());
   const maxV = Math.max(S.goal, ...days.map(d => d.v));
   const cur = step ? LES[step.id] : null;
+  const firstStep = step?.n === 1 && step.section === "topic" && step.topic === 0;
+  const routePercent = coursePct();
   const vizId = cur && (VIZ_FOR[cur.id] || [])[0];
-  const exRec = step && step.ex;
+  const exRec = step?.ex || (cur && exOf(cur.id).find(exercise=>exercise.optional && !S.ex[exercise.id]?.passed));
   const unlocked = ACH.filter(a => S.ach[a.id]).length;
   $("#tab-today").innerHTML = `
   <section class="today-hero" style="--c:var(${cur ? MODULES[cur.mod].c : "--accent"})">
     <div class="th-main">
-      <span class="eyebrow">${esc(t.name)} · неделя ${n} из ${trackLen()} · ${weekDates(n)}</span>
+      <span class="eyebrow">${esc(t.name)}${step ? ` · неделя ${step.n} из ${trackLen()}` : ""}</span>
       <h2>Привет, ${esc(ME.displayName)}!</h2>
-      ${step ? `<p class="th-lead">${step.behind ? `Ты на неделе ${step.n}, а по календарю уже ${n}. Не страшно — продолжай в своём темпе.` : "Вот что сделать дальше:"}</p>
-        <button class="th-next" data-goweek="${step.n}">${glyph(cur.mod, "lg")}<span><small>Неделя ${step.n} · ${esc(MODULES[cur.mod].name)}</small><b>${esc(cur.t)}</b><em>${step.ex ? "Задача: " + esc(step.ex.t) : esc(step.it[1])}</em></span><i>Продолжить →</i></button>`
-        : `<p class="th-lead">Ты прошёл всё направление. Время откликаться на вакансии и делать свои проекты.</p>`}
-      <div class="th-pct"><div class="bar"><i style="width:${coursePct()}%"></i></div><span>${coursePct()}% направления</span></div>
+      ${step ? `<p class="th-lead">${firstStep ? "Открой первую тему и проверь себя на коротком примере." : "Следующий шаг"}</p>
+        <button class="th-next" data-goweek="${step.n}" data-resume="${step.section}" ${step.topic !== undefined ? `data-topic="${step.topic}"` : ""} ${step.ex ? `data-exercise="${step.ex.id}"` : ""}>${glyph(cur.mod, "lg")}<span><small>${esc(MODULES[cur.mod].name)}</small><b>${esc(cur.t)}</b><em>${esc(step.label)}</em></span><i>${firstStep ? "Начать" : "Продолжить"} →</i></button>`
+        : `<p class="th-lead">Обязательные шаги маршрута отмечены. Можно повторить курс или перейти к подготовке к работе.</p><div class="row"><button class="btn cta" data-tab="ready">Подготовка к работе</button><button class="btn ghost" data-tab="courses">Курсы</button></div>`}
+      <div class="th-pct"><div class="bar"><i style="width:${routePercent}%"></i></div><span>${routePercent}% направления</span></div>
     </div>
     <div class="th-goal">
       <div class="th-ring">${ring(xpToday() / S.goal, 132, 12)}<div><b>${xpToday()}</b><span>из ${S.goal} XP</span></div></div>
@@ -234,7 +228,7 @@ function renderToday(){
   </section>
   <div class="today-cards">
     <button class="tcard" data-goview="cards"><span class="tc-k">Повторение</span><b>${q.due.length + q.fresh.length ? `${q.due.length + q.fresh.length} карточ${q.due.length + q.fresh.length === 1 ? "ка" : "ек"}` : "Всё повторено"}</b><span class="hint">${q.due.length} на повтор · ${q.fresh.length} новых</span></button>
-    ${exRec ? `<button class="tcard" data-ex="${exRec.id}"><span class="tc-k">Задача дня</span><b>${esc(exRec.t)}</b><span class="hint">${esc(MODE_LABEL[exRec.mode])} · +40 XP</span></button>` : `<button class="tcard" data-goview="practice"><span class="tc-k">Практика</span><b>Все задачи решены</b><span class="hint">Сгенерируй новую в уроке</span></button>`}
+    ${exRec ? `<button class="tcard" data-ex="${exRec.id}"><span class="tc-k">Задача дня</span><b>${esc(exRec.t)}</b><span class="hint">${esc(MODE_LABEL[exRec.mode])} · +40 XP</span></button>` : `<button class="tcard" data-tab="courses"><span class="tc-k">Курсы</span><b>Выбрать технологию</b><span class="hint">Каталог и программы</span></button>`}
     ${vizId ? `<button class="tcard" data-goweek="${step.n}" data-scroll="viz"><span class="tc-k">Схема недели</span><b>${esc(VIZ[vizId].title)}</b><span class="hint">Интерактивное объяснение</span></button>` : `<button class="tcard" data-goview="play"><span class="tc-k">Песочница</span><b>Поэкспериментируй</b><span class="hint">HTML, JS, React, API, SQL</span></button>`}
     <div class="tcard lvlcard"><span class="tc-k">Уровень ${L}</span><b>${esc(levelTitle(L))}</b><div class="bar"><i style="width:${(x - lvlStart(L)) / (lvlStart(L + 1) - lvlStart(L)) * 100}%"></i></div><span class="hint">${x} XP · до следующего ${lvlStart(L + 1) - x}</span></div>
   </div>
@@ -251,7 +245,7 @@ function drawPath(){
   const box = $("#pathmap"); if(!box) return;
   const ids = trackIds(), N = ids.length, cols = box.clientWidth < 620 ? 5 : 10, rows = Math.ceil(N / cols);
   /* на телефоне холст уже — кружки недель получаются крупнее и в них легко попасть пальцем */
-  const mob = cols === 5, W = mob ? 440 : 1000, padX = mob ? 40 : 60, stepX = (W - 2 * padX) / (cols - 1), rowH = mob ? 86 : 110, H = rows * rowH + 20, now = calWeek(), bend = mob ? 46 : 70;
+  const mob = cols === 5, W = mob ? 440 : 1000, padX = mob ? 40 : 60, stepX = (W - 2 * padX) / (cols - 1), rowH = mob ? 86 : 110, H = rows * rowH + 20, now = nextStep()?.n, bend = mob ? 46 : 70;
   const pt = i => { const r = Math.floor(i / cols), c = i % cols; const x = padX + (r % 2 ? cols - 1 - c : c) * stepX; return [x, (mob ? 46 : 60) + r * rowH]; };
   let d = "";
   ids.forEach((_, i) => { const [x, y] = pt(i); if(!i){ d += `M${x} ${y}`; return; } const [px, py] = pt(i - 1);
@@ -326,7 +320,24 @@ function gradeCard(g){
 /* ---------- события ---------- */
 document.addEventListener("click", e => {
   const t = e.target;
-  const gw = t.closest("[data-goweek]"); if(gw){ const n = +gw.dataset.goweek; setView("route"); go(n); setTimeout(() => { const v = gw.dataset.scroll === "viz" ? $(".viz") : null; (v || $("#week")).scrollIntoView({behavior:"smooth", block:"start"}); }, 60); return; }
+  const gw = t.closest("[data-goweek]"); if(gw){
+    const n = +gw.dataset.goweek;
+    setView("route"); go(n);
+    if(gw.dataset.exercise) openExercise(gw.dataset.exercise);
+    else if(gw.dataset.resume === "topic"){
+      const topic = +gw.dataset.topic;
+      toggleDeep(topic).then(()=>{
+        if(view === "route" && sel === n && !independentLesson){
+          $(`#topic-${topic}`)?.scrollIntoView({block:"start"});
+          $(`#topic-${topic} [data-deep]`)?.focus({preventScroll:true});
+        }
+      });
+    } else {
+      const anchor = gw.dataset.scroll === "viz" ? $(".viz") : gw.dataset.resume === "project" ? $("#sec-project") : $("#week");
+      anchor?.scrollIntoView({block:"start"});
+    }
+    return;
+  }
   const pl = t.closest("[data-plan]"); if(pl){ const w = +pl.dataset.plan, has = S.plan.includes(w);
     if(has && S.plan.length === 1){ toast("Оставь хотя бы один учебный день"); return; }
     S.plan = has ? S.plan.filter(x => x !== w) : [...S.plan, w].sort(); saveCourse(); if(view === "today") renderToday(); renderOnb(); return; }

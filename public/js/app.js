@@ -32,7 +32,7 @@ function md(src){
       const code = (m ? b.slice(m[0].length) : b).replace(/\n$/, "");
       const idx = CODES.push({code, lang}) - 1;
       const runnable = /^(js|javascript|jsx|ts|tsx|typescript|html|css|sql|)$/.test(lang);
-      return `<div class="codeblk">${lang ? `<span class="lang">${esc(lang)}</span>` : ""}<pre><code>${esc(code)}</code></pre>${runnable ? `<button class="to-sb" data-ci="${idx}">В песочницу</button>` : ""}</div>`;
+      return `<div class="codeblk academy-code"><div class="academy-code-tools">${lang ? `<span>${esc(lang)}</span>` : ""}<button class="btn sm ghost" data-copy-code="${idx}">Копировать код</button>${runnable ? `<button class="btn sm ghost" data-ci="${idx}">В песочницу</button>` : ""}</div><pre><code>${esc(code)}</code></pre></div>`;
     }
     return b.trim().split(/\n{2,}/).filter(Boolean).map(par => {
       const lines = par.split("\n");
@@ -650,7 +650,7 @@ class CodeEditor{
 /* ================= AI ================= */
 let sampleFn = null, aiChecked = false;
 function aiOff(){ return aiChecked && !sampleFn; }
-const AI_OFF_TEXT = "Наставник пока не подключён: администратору нужно добавить ключ нейросети (GIGACHAT_AUTH_KEY) в настройках сервера на Render.";
+const AI_OFF_TEXT = "Наставник сейчас недоступен. Теория, подсказки и готовые упражнения доступны.";
 let aiLeft = null; /* сколько вопросов наставнику осталось сегодня — приходит в заголовке ответа */
 function makeAi(){
   async function call(input, opts = {}, json = false){
@@ -694,8 +694,19 @@ const MENTOR_RULES = `Ты наставник в курсе «Frontend с нул
 const strip = h => String(h).replace(/<[^>]+>/g, "").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
 
 /* ================= rendering: header ================= */
-let sel = 1, view = "today";
+let sel = 1, view = "today", independentLesson = null;
 const hist = {};
+function studySelection(){
+  if(!independentLesson) return {n:sel,w:lessonAt(sel),total:trackLen(),course:null};
+  const {course,id} = independentLesson;
+  const ids = academyLessons(course);
+  return {n:ids.indexOf(id)+1,w:LES[id],total:ids.length,course};
+}
+const stillReading = id => view === "route" && studySelection().w.id === id;
+function studyNeighbor(course,n,disabled,label,kind){
+  if(course && !disabled) return `<a class="${kind}" href="${academyHref(course,academyLessons(course)[n-1])}" aria-label="${esc(label)}">${esc(label)}</a>`;
+  return `<button class="${kind}" data-go="${n}" ${disabled?"disabled":""}>${esc(label)}</button>`;
+}
 function renderHero(){
   const t = TRACKS[trackKey()];
   $("#heroEyebrow").textContent = `${t.name} · ${trackLen()} недель · 8–12 часов в неделю · старт 26 октября 2026`;
@@ -739,10 +750,12 @@ function exCard(ex, withWeek){
 
 /* ================= rendering: week ================= */
 function renderWeek(){
-  const n = sel, w = lessonAt(n), id = w.id, m = MODULES[w.mod], p = wp(id), total = trackLen();
+  const {n,w,total,course} = studySelection();
+  const id = w.id, m = MODULES[w.mod], p = wp(id);
   const jr = S.j[id] || {};
   const deep = Store.get("deep-" + id);
-  const modNo = trackRuns().findIndex(r => r.items.some(x => x.id === id)) + 1;
+  const modNo = course ? course.modules.findIndex(([,ids])=>ids.includes(id)) + 1 : trackRuns().findIndex(r => r.items.some(x => x.id === id)) + 1;
+  const stepLabel = course ? "Урок" : "Неделя";
   const qs = w.quiz.map((q, qi) => {
     const k = `${id}_q${qi}`, ans = S.q[k], answered = ans !== undefined;
     return `<div class="q"><p>${esc(q.q)}</p><div class="opts">${q.o.map((o, oi) => {
@@ -756,14 +769,14 @@ function renderWeek(){
   <div class="week-head" style="--c:var(${m.c})">
     <div class="wh-icon">${glyph(w.mod, "lg")}</div>
     <div class="wh-txt">
-      <div class="meta"><span class="mod">Модуль ${modNo} · ${m.name}</span><span>Неделя ${n} из ${total}</span><span>${weekDates(n)}</span><span>Интервью · ${interviewLevel(id)}</span></div>
-      <h2>${esc(w.t)}</h2>
+      <div class="meta"><span class="mod">Модуль ${modNo} · ${esc(course ? course.modules[modNo-1][0] : m.name)}</span><span>${stepLabel} ${n} из ${total}</span><span>Интервью · ${interviewLevel(id)}</span></div>
+      <h2 tabindex="-1">${esc(w.t)}</h2>
       <p class="goal">${esc(w.goal)}</p>
     </div>
     <div class="wh-ring" id="whRing">${weekRing(p)}</div>
   </div>
   <div class="sec">
-    <div class="chicken">${CHICK}<div><span class="lbl">Объяснение для курицы</span><p>${esc(w.why)}</p></div></div>
+    <div class="chicken">${CHICK}<div><span class="lbl">Простыми словами</span><p>${esc(w.why)}</p></div></div>
   </div>
   ${notesSec(id)}
   ${(VIZ_FOR[id] || []).length ? `<div class="sec" id="sec-viz"><h3><span class="n">00</span>Посмотри, как это работает</h3>${VIZ_FOR[id].map(v => `<div class="viz" data-viz="${v}"></div>`).join("")}</div>` : ""}
@@ -775,15 +788,15 @@ function renderWeek(){
     ${w.code ? `<div class="codeblk"><pre><code>${esc(w.code)}</code></pre><button class="to-sb" data-wcode="${id}">В песочницу</button></div>` : ""}
   </div>
   <div class="sec" id="sec-practice"><h3><span class="n">02</span>Практика в редакторе</h3>
-    <p class="sec-sub">${builtIn.length ? "Пиши код прямо здесь. Тесты проверят решение, подсказки открываются по одной." : "У этой недели нет задач, которые можно проверить в браузере. Сгенерируй тренировочную задачу по теме."}</p>
+    <p class="sec-sub">${builtIn.length ? "Пиши код прямо здесь. Тесты проверят решение, подсказки открываются по одной." : "Самостоятельное задание и критерий проверки находятся в блоке «Проект и контрольная точка»."}</p>
     ${builtIn.length || gen.length ? `<div class="exlist">${[...builtIn, ...gen].map(exCard).join("")}</div>` : ""}
-    <div class="gen">
+    ${!aiOff() ? `<div class="gen">
       <select id="genLevel" aria-label="Сложность"><option value="лёгкая">Лёгкая</option><option value="средняя" selected>Средняя</option><option value="сложная">Сложная</option></select>
       <button class="btn ghost" id="genBtn">Сгенерировать задачу</button>
-      <span class="hint" id="genHint">${aiOff() ? AI_OFF_TEXT : "Наставник придумает задачу с тестами и проверит их своим решением."}</span>
-    </div>
+      <span class="hint" id="genHint">Наставник придумает задачу с тестами и проверит их своим решением.</span>
+    </div>` : ""}
   </div>
-  <div class="sec" id="sec-project"><h3><span class="n">03</span>Проект недели и контрольная точка</h3>
+  <div class="sec" id="sec-project"><h3><span class="n">03</span>Проект и контрольная точка</h3>
     <ul class="checks task"><li>${ckItem(`${id}_do`, `<b>Сделать</b>${esc(w.do)}`)}</li><li>${ckItem(`${id}_ck`, `<b>Контроль</b>${esc(w.check)}`)}</li></ul>
   </div>
   <div class="sec" id="sec-quiz"><h3><span class="n">04</span>Проверь себя</h3><div class="quiz">${qs}</div></div>
@@ -811,15 +824,15 @@ function renderWeek(){
     </div>
   </div>
   <div class="nav">
-    <button class="btn ghost" data-go="${n - 1}" ${n === 1 ? "disabled" : ""}>← Неделя ${Math.max(1, n - 1)}</button>
-    <button class="btn" data-go="${n + 1}" ${n === total ? "disabled" : ""}>Неделя ${Math.min(total, n + 1)} →</button>
+    ${studyNeighbor(course,n-1,n===1,`← ${stepLabel} ${Math.max(1,n-1)}`,"btn ghost")}
+    ${studyNeighbor(course,n+1,n===total,`${stepLabel} ${Math.min(total,n+1)} →`,"btn")}
   </div>`;
   mountViz($("#week"));
   renderWeekbar();
 }
 function weekRing(p){ return `${ring(p.d / p.t, 76, 8)}<div><b>${p.d}/${p.t}</b><span>${p.d === p.t ? "готово" : "пунктов"}</span></div>`; }
 function updateWeekProgress(){
-  const p = wp(lessonAt(sel).id), el = $("#whRing");
+  const p = wp(studySelection().w.id), el = $("#whRing");
   if(el){ el.innerHTML = weekRing(p); el.classList.toggle("hit", p.d === p.t); }
   renderWeekbar();
 }
@@ -835,14 +848,17 @@ function secDone(id){
   };
 }
 function renderWeekbar(){
-  const n = sel, w = lessonAt(n), id = w.id, total = trackLen(), done = secDone(id);
+  const {n,w,total,course} = studySelection();
+  const id = w.id, done = secDone(id);
   const secs = [...(NOTES[id] ? [["sec-notes","Конспект"]] : []), ...((VIZ_FOR[id] || []).length ? [["sec-viz","Схема"]] : []), ["sec-learn","Темы"], ["sec-practice","Практика"], ["sec-project","Проект"], ["sec-quiz","Тест"], ["sec-ask","Наставник"], ["sec-journal","Дневник"]];
   const bar = $("#weekbar"); if(!bar) return;
   bar.style.setProperty("--c", `var(${MODULES[w.mod].c})`);
   bar.innerHTML = `<div class="wb-row">
-      <button class="iconbtn" data-go="${n - 1}" ${n === 1 ? "disabled" : ""} aria-label="Предыдущая неделя">←</button>
-      <button class="wb-title" id="openMap" aria-haspopup="dialog"><span>Неделя ${n} из ${total}</span><b>${esc(w.t)}</b><i aria-hidden="true">▾</i></button>
-      <button class="iconbtn" data-go="${n + 1}" ${n === total ? "disabled" : ""} aria-label="Следующая неделя">→</button>
+      ${course ? `<a class="academy-back" href="${academyHref(course)}">← Программа курса</a>
+        <div class="wb-title"><span>Урок ${n} из ${total}</span><b>${esc(w.t)}</b></div>` :
+        `<button class="iconbtn" data-go="${n-1}" ${n===1?"disabled":""} aria-label="Предыдущая неделя">←</button>
+        <button class="wb-title" id="openMap" aria-haspopup="dialog"><span>Неделя ${n} из ${total}</span><b>${esc(w.t)}</b><i aria-hidden="true">▾</i></button>
+        <button class="iconbtn" data-go="${n+1}" ${n===total?"disabled":""} aria-label="Следующая неделя">→</button>`}
     </div>
     <div class="wb-secs" role="navigation" aria-label="Разделы недели">${secs.map(([k, l]) => `<button class="sc ${done[k] ? "done" : ""}" data-sec="${k}">${done[k] ? "✓ " : ""}${l}</button>`).join("")}</div>`;
   markActiveSec();
@@ -865,10 +881,12 @@ async function loadDeep(id){
     const r = await fetch(`/lessons/${id}.md`);
     if(r.ok) (await r.text()).split(/^@@ (\d+)\s*$/m).forEach((chunk, i, arr) => { if(i % 2) out[+chunk] = (arr[i + 1] || "").trim(); });
   }catch(e){ console.warn("deep", e); }
-  return DEEP[id] = out;
+  if(Object.keys(out).length) DEEP[id] = out;
+  return out;
 }
 async function toggleDeep(i, regen){
-  const n = sel, w = lessonAt(n), box = $("#deep-" + i), btn = $(`[data-deep="${i}"]`);
+  const {n,w,total} = studySelection();
+  const box = $("#deep-" + i), btn = $(`[data-deep="${i}"]`);
   if(!box) return;
   if(!regen && !box.hidden){ box.hidden = true; btn.setAttribute("aria-expanded", "false"); return; }
   box.hidden = false; btn.setAttribute("aria-expanded", "true");
@@ -878,7 +896,7 @@ async function toggleDeep(i, regen){
   if(!regen){
     if(!DEEP[w.id]) box.innerHTML = '<p class="hint">Открываю урок…</p>';
     const lessons = await loadDeep(w.id);
-    if(sel !== n) return;
+    if(!stillReading(w.id) || !box.isConnected) return;
     const own = lessons[i];
     if(own){
       const extra = store[key] ? `<details class="deep-ai"><summary>Объяснение наставника</summary><div class="ai-text">${md(store[key])}</div></details>` : "";
@@ -886,12 +904,14 @@ async function toggleDeep(i, regen){
       return;
     }
     if(store[key]){ box.innerHTML = `<div class="ai-text">${md(store[key])}</div>${tools}`; return; }
+    box.innerHTML = `<p class="hint">Не удалось загрузить учебный материал. Сверни тему и открой её снова.</p>${tools}`;
+    return;
   }
   box.innerHTML = '<div class="ai-text"></div>';
   const topic = w.learn[i];
   const prompt = `${mentorRules()}
 
-Ученик на неделе ${n} из ${trackLen()}, тема недели «${w.t}». Напиши подробный урок по пункту: «${topic}».
+Ученик изучает блок ${n} из ${total}, тема «${w.t}». Напиши подробный урок по пункту: «${topic}».
 Структура (заголовки через ###):
 ### На пальцах — бытовая аналогия в 2–3 предложениях
 ### Как это работает — суть по шагам, без воды
@@ -909,21 +929,21 @@ let chatBusy = false;
 async function ask(text){
   if(!text || !text.trim() || chatBusy) return;
   if(!sampleFn){ $("#askHint").textContent = AI_OFF_TEXT; return; }
-  const n = sel, w = lessonAt(n), hk = w.id; chatBusy = true;
+  const {n,w,total} = studySelection(), hk = w.id; chatBusy = true;
   hist[hk] = hist[hk] || [];
   hist[hk].push({role:"user", content:text.trim()});
   renderWeek();
   const box = document.createElement("div"); box.className = "msg ai ai-text"; $("#dialog").appendChild(box);
   $("#askBtn").disabled = true;
-  const pre = `${mentorRules()}\nУченик на неделе ${n} из ${trackLen()}: «${w.t}». Цель: ${w.goal} Темы: ${w.learn.join("; ")}. В конце ответа задай один короткий вопрос на проверку понимания.\n\nВопрос ученика:\n`;
+  const pre = `${mentorRules()}\nУченик изучает блок ${n} из ${total}: «${w.t}». Цель: ${w.goal} Темы: ${w.learn.join("; ")}. В конце ответа задай один короткий вопрос на проверку понимания.\n\nВопрос ученика:\n`;
   const msgs = hist[hk].map((m, i) => i === 0 ? {role:"user", content:pre + m.content} : m);
   let out = null;
   try{
-    const r = await sampleFn(msgs, {cache:false, onText:({text}) => { if(sel === n) box.innerHTML = md(text); }});
+    const r = await sampleFn(msgs, {cache:false, onText:({text}) => { if(stillReading(hk) && box.isConnected) box.innerHTML = md(text); }});
     out = r.text;
-  }catch(e){ hist[hk].pop(); chatBusy = false; if(sel === n){ renderWeek(); $("#askHint").textContent = aiErr(e); } if(e && e.code === "not_configured") sampleFn = null; return; }
+  }catch(e){ hist[hk].pop(); chatBusy = false; if(stillReading(hk)){ renderWeek(); $("#askHint").textContent = aiErr(e); } if(e && e.code === "not_configured") sampleFn = null; return; }
   hist[hk].push({role:"assistant", content:out}); chatBusy = false;
-  if(sel === n){ renderWeek(); if(aiLeft != null && $("#askHint")) $("#askHint").textContent = `Осталось вопросов наставнику сегодня: ${aiLeft}. Ctrl + Enter — отправить.`; }
+  if(stillReading(hk)){ renderWeek(); if(aiLeft != null && $("#askHint")) $("#askHint").textContent = `Осталось вопросов наставнику сегодня: ${aiLeft}. Ctrl + Enter — отправить.`; }
 }
 
 /* ================= exercise generation ================= */
@@ -939,11 +959,10 @@ sql — SQLite в браузере. Вместо tests укажи "schema" (CREA
 Песочница: web — html вставляется в body (или полный документ, если есть <html>), css — в <style id="user-css">, js — обычный скрипт в конце body. js/ts — только консоль. ts компилируется Babel (типы удаляются). react — React 18 UMD, хуки useState, useEffect, useContext, createContext, useReducer, useRef, useMemo, useCallback доступны глобально без import; jsx должен заканчиваться строкой ReactDOM.createRoot(document.getElementById("root")).render(<App />);
 Тесты выполняются после загрузки страницы в том же документе. Глобальные функции и переменные решения доступны по имени. В теле теста доступны: $(селектор), $$(селектор) → массив, css(элемент, "свойствоCamelCase") → вычисленный стиль, ok(условие, "сообщение при провале"), await sleep(мс), typeInto(селектор, текст) — ввод в поле с событием input (работает и для React), src.html/src.css/src.js/src.ts/src.jsx — исходный код ученика строкой.
 Тест должен вернуть true при успехе (или false / бросить ошибку). Тесты идут по порядку в одном документе, состояние сохраняется между ними. 3–5 тестов. Проверяй поведение и результат, а не точную форму кода. Без сети, без внешних картинок, без alert. В строках JSON экранируй переносы как \\n.`;
-async function generateExercise(n, level){
-  const w = lessonAt(n);
+async function generateExercise({n,w,course}, level){
   const allowed = w.pm;
   const prev = [...exOf(w.id), ...genOf(w.id)].map(e => e.t).join("; ");
-  const base = `Придумай одну практическую задачу для ученика курса «${TRACKS[trackKey()].title}». Неделя ${n}: «${w.t}». Темы недели: ${w.learn.join("; ")}. Сложность: ${level}. Режим: ${allowed}. Ученик знает только темы этой и прошлых недель. Не повторяй задачи: ${prev || "нет"}. Задача должна быть жизненной: сайт студии, магазин, кафе, личный кабинет, API сервиса. Если тема недели — инструмент, который нельзя запустить в браузере (Docker, Git, деплой, ORM), придумай задачу на JavaScript, моделирующую идею темы: например, функцию, которая собирает конфиг или проверяет данные.
+  const base = `Придумай одну практическую задачу для ученика курса «${course?.title || TRACKS[trackKey()].title}». Блок ${n}: «${w.t}». Темы: ${w.learn.join("; ")}. Сложность: ${level}. Режим: ${allowed}. Ученик знает только темы этого и предыдущих блоков. Не повторяй задачи: ${prev || "нет"}. Задача должна быть жизненной: сайт студии, магазин, кафе, личный кабинет, API сервиса. Если тема недели — инструмент, который нельзя запустить в браузере (Docker, Git, деплой, ORM), придумай задачу на JavaScript, моделирующую идею темы: например, функцию, которая собирает конфиг или проверяет данные.
 ${GEN_SPEC}
 Ответь только JSON.`;
   let input = base, last = null;
@@ -981,15 +1000,14 @@ function validateGen(ex){
 }
 async function onGenerate(){
   if(!sampleFn){ $("#genHint").textContent = AI_OFF_TEXT; return; }
-  const n = sel, level = $("#genLevel").value, btn = $("#genBtn"), hint = $("#genHint");
+  const selection=studySelection(), level = $("#genLevel").value, btn = $("#genBtn"), hint = $("#genHint");
   btn.disabled = true; hint.textContent = "Придумываю задачу и проверяю тесты эталонным решением… Это займёт до минуты.";
   try{
-    const ex = await generateExercise(n, level);
+    const ex = await generateExercise(selection, level);
     const g = Store.get("gen"); (g[ex.l] = g[ex.l] || []).push(ex); Store.save("gen");
-    if(sel === n){ renderWeek(); } toast("Новая задача готова");
-    openExercise(ex.id);
+    if(stillReading(selection.w.id)){ renderWeek(); openExercise(ex.id); } toast("Новая задача готова");
   }catch(e){
-    if(sel === n){ btn.disabled = false; hint.textContent = e && e.userMessage ? e.userMessage : "Не получилось собрать задачу с рабочими тестами. Попробуй ещё раз."; }
+    if(stillReading(selection.w.id)){ btn.disabled = false; hint.textContent = e && e.userMessage ? e.userMessage : "Не получилось собрать задачу с рабочими тестами. Попробуй ещё раз."; }
   }
 }
 
@@ -1303,6 +1321,7 @@ function rerender(){
   renderStats();
   if(view === "ready") renderReady();
   if(view === "today") renderToday();
+  if(view === "courses") renderAcademy();
   if(view === "cards") renderCards();
   if(view === "route"){ renderWeek(); if(!$("#mapDrawer").hidden) renderRail(); }
   if(view === "practice") renderPractice();
@@ -1311,29 +1330,46 @@ function rerender(){
   if(view === "admin") renderAdmin();
   if(Career.views[view]) Career.views[view]();
 }
-const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики", vacancies:"Вакансии", applications:"Мои отклики", candidate:"Профиль соискателя", assessment:"Технический тест", sources:"Источники информации"};
+const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", courses:"Курсы", practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики", vacancies:"Вакансии", applications:"Мои отклики", candidate:"Профиль соискателя", assessment:"Технический тест", sources:"Источники информации"};
 const ADMIN_VIEWS = new Set(["admin","sources"]);
 const HASH_VIEW = /^#(today|route|practice|cards|play|gloss|method|ready|account|admin|vacancies|applications|candidate|sources)$/;
 function setView(v){
   if(!VIEW_TITLES[v] || ADMIN_VIEWS.has(v) && ME?.role !== "admin") return;
   view = v;
-  $$("[data-tab]").forEach(x => { const on = x.dataset.tab === v; x.classList.toggle("on", on); if(on) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
-  $("#viewTitle").textContent = VIEW_TITLES[v] || "";
-  document.title = `${VIEW_TITLES[v] || "Платформа"} — ZERO/STACK`;
+  const nav = v === "route" && independentLesson ? "courses" : v;
+  const title = independentLesson && v === "route" ? "Урок курса" : VIEW_TITLES[v];
+  $$("[data-tab]").forEach(x => { const on = x.dataset.tab === nav; x.classList.toggle("on", on); if(on) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
+  $("#viewTitle").textContent = title;
+  document.title = `${title} — ZERO/STACK`;
   closeSide(); closeMap();
   Object.keys(VIEW_TITLES).forEach(id => $("#tab-" + id).hidden = id !== v);
   rerender();
 }
+function showAcademyLocation(hash, focus = false){
+  if(hash === "#courses"){
+    independentLesson = null;
+    selectedAcademyCourse = null;
+    setView("courses");
+    window.scrollTo({top:0});
+    return true;
+  }
+  const match = /^#course\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?$/.exec(hash);
+  const course = match && academyCourse(match[1]);
+  if(!course || match[2] && !academyLessons(course).includes(match[2])) return false;
+  const id = match[2];
+  independentLesson = id ? {course,id} : null;
+  selectedAcademyCourse = course;
+  setView(id ? "route" : "courses");
+  if(focus) $(id ? "#week h2" : "#tab-courses h2")?.focus({preventScroll:true});
+  window.scrollTo({top:0});
+  return true;
+}
 function openCareerLesson(id){
   const route=trackIds();
   if(!route.includes(id)){
-    const compatible=Object.keys(TRACKS).find(key=>TRACKS[key].ids.includes(id));
-    if(!compatible) return;
-    S.track=compatible;
-    sel=trackIds().indexOf(id)+1;
-    saveCourse();
-    renderOther();
-    toast("Направление: "+TRACKS[compatible].name);
+    const course = academyLessonCourse(id);
+    if(course) location.hash = academyHref(course,id);
+    return;
   }
   setView("route");
   go(trackIds().indexOf(id)+1);
@@ -1343,7 +1379,15 @@ function openSide(){ document.body.classList.add("side-open"); $("#scrim").hidde
 function closeSide(){ document.body.classList.remove("side-open"); if($("#mapDrawer").hidden) $("#scrim").hidden = true; $("#menuBtn").setAttribute("aria-expanded", "false"); }
 function openMap(){ renderRail(); $("#mapDrawer").hidden = false; $("#scrim").hidden = false; const cur = $('#rail .st[aria-current="true"]'); if(cur){ cur.scrollIntoView({block:"center"}); cur.focus(); } }
 function closeMap(){ const m = $("#mapDrawer"); if(!m || m.hidden) return; m.hidden = true; if(!document.body.classList.contains("side-open")) $("#scrim").hidden = true; }
-function go(n){ if(n < 1 || n > trackLen()) return; sel = n; closeMap(); try{ history.replaceState(null, "", "#w" + n); }catch(e){} renderRail(); renderWeek(); }
+function go(n){
+  if(n < 1 || n > trackLen()) return;
+  const wasIndependent = Boolean(independentLesson);
+  independentLesson = null; sel = n; closeMap();
+  try{ history.replaceState(null, "", "#w" + n); }catch(e){}
+  renderRail();
+  if(wasIndependent) setView("route");
+  else renderWeek();
+}
 
 /* ================= events ================= */
 document.addEventListener("pointerdown", e => { if(e.target.closest("#labKeys button")) e.preventDefault(); });
@@ -1357,17 +1401,41 @@ document.addEventListener("click", e => {
   const r = t.closest("[data-reset]"); if(r){ delete S.q[r.dataset.reset]; saveCourse(); renderWeek(); return; }
   const c = t.closest("[data-chip]"); if(c){ ask(c.dataset.chip); return; }
   if(t.id === "askBtn"){ ask($("#askIn").value); return; }
-  if(t.id === "askClear"){ hist[sel] = []; renderWeek(); return; }
+  if(t.id === "askClear"){ hist[studySelection().w.id] = []; renderWeek(); return; }
   if(t.id === "genBtn"){ onGenerate(); return; }
   const dp = t.closest("[data-deep]"); if(dp){ toggleDeep(+dp.dataset.deep); return; }
   const dr = t.closest("[data-deepregen]"); if(dr){ toggleDeep(+dr.dataset.deepregen, true); return; }
   const dc = t.closest("[data-deepclose]"); if(dc){ toggleDeep(+dc.dataset.deepclose); return; }
   const exb = t.closest("[data-ex]"); if(exb){ openExercise(exb.dataset.ex); return; }
+  const copy = t.closest("[data-copy-code]"); if(copy){
+    const example=CODES[+copy.dataset.copyCode];
+    if(example) {
+      if(navigator.clipboard) navigator.clipboard.writeText(example.code).then(()=>toast("Код скопирован"),()=>toast("Выдели код и скопируй вручную"));
+      else toast("Выдели код и скопируй вручную");
+    }
+    return;
+  }
   const ci = t.closest("[data-ci]"); if(ci){ const x = CODES[+ci.dataset.ci]; if(x) codeToSandbox(x.code, x.lang); return; }
   const wc = t.closest("[data-wcode]"); if(wc){ codeToSandbox(LES[wc.dataset.wcode].code, "html"); return; }
   const tr = t.closest("[data-track]"); if(tr){ S.track = tr.dataset.track; sel = Math.min(sel, trackLen()); if(view === "route") sel = calWeek(); saveCourse(); renderOther(); rerender(); toast("Направление: " + TRACKS[S.track].name); return; }
   const gv = t.closest("[data-goview]"); if(gv){ setView(gv.dataset.goview); window.scrollTo({top:0, behavior:"smooth"}); return; }
-  const tab = t.closest("[data-tab]"); if(tab){ setView(tab.dataset.tab); window.scrollTo({top:0}); return; }
+  const tab = t.closest("[data-tab]"); if(tab){
+    if(tab.dataset.tab === "courses"){
+      if(location.hash === "#courses") showAcademyLocation("#courses");
+      else location.hash = "#courses";
+    } else {
+      if(tab.dataset.tab === "route" && independentLesson) go(sel);
+      else {
+        if(/^#courses?$|^#course\//.test(location.hash)){
+          independentLesson=null;
+          history.replaceState(null,"",`#${tab.dataset.tab}`);
+        }
+        setView(tab.dataset.tab);
+      }
+      window.scrollTo({top:0});
+    }
+    return;
+  }
   if(t.closest("#menuBtn") || t.closest("#moreBtn")){ openSide(); return; }
   if(t.closest("#scrim") || t.closest("#mapClose")){ closeSide(); closeMap(); return; }
   if(t.closest("#openMap")){ openMap(); return; }
@@ -1403,7 +1471,7 @@ document.addEventListener("change", e => {
   if(k){ S.c[k] = e.target.checked; if(e.target.checked && !k.startsWith("r_")) award("c:" + k, 5); saveCourse(); if(view === "route"){ renderRail(); updateWeekProgress(); } }
 });
 document.addEventListener("input", e => {
-  if(e.target.dataset && e.target.dataset.j){ const lid = lessonAt(sel).id; (S.j[lid] = S.j[lid] || {})[e.target.dataset.j] = e.target.value; if(e.target.value.trim()) award("j:" + lid, 10); saveCourse(); }
+  if(e.target.dataset && e.target.dataset.j){ const lid = studySelection().w.id; (S.j[lid] = S.j[lid] || {})[e.target.dataset.j] = e.target.value; if(e.target.value.trim()) award("j:" + lid, 10); saveCourse(); }
   if(e.target.id === "reqMethod"){ $("#reqBody").hidden = !["POST","PUT","PATCH"].includes(e.target.value); }
   if(e.target.id === "labName" && Lab.cfg){ const it = snips().items.find(x => x.id === Lab.cfg.id); if(it){ it.name = e.target.value || "Без названия"; Store.save("snips"); } }
 });
@@ -1427,21 +1495,28 @@ async function startApp(me){
   initCourse();
   if(me.ai) sampleFn = makeAi();
   aiChecked = true;
-  sel = calWeek();
+  sel = nextStep()?.n || trackLen();
   const hm = /^#w(\d{1,2})$/.exec(location.hash || ""); if(hm){ const v = +hm[1]; if(v >= 1 && v <= trackLen()) sel = v; }
   const hv = HASH_VIEW.exec(location.hash || "");
   if(hv && (!ADMIN_VIEWS.has(hv[1]) || ME.role === "admin")) view = hv[1];
   else if(hm) view = "route";
   loadNotes();
-  renderOther(); setView(view);
+  renderOther();
+  if(!showAcademyLocation(location.hash)) setView(view);
   maybeOnboard();
   setTimeout(() => ensureCM(), 1500);
 }
 addEventListener("hashchange", () => {
   if(!S) return;
-  const h = location.hash || "", w = /^#w(\d{1,2})$/.exec(h), v = HASH_VIEW.exec(h);
+  const h = location.hash || "";
+  if(showAcademyLocation(h,true)) return;
+  const w = /^#w(\d{1,2})$/.exec(h), v = HASH_VIEW.exec(h);
   if(w){ if(view !== "route") setView("route"); go(+w[1]); }
-  else if(v && (!ADMIN_VIEWS.has(v[1]) || ME.role === "admin") && v[1] !== view) setView(v[1]);
+  else if(v && (!ADMIN_VIEWS.has(v[1]) || ME.role === "admin")){
+    if(v[1] === "route") independentLesson = null;
+    setView(v[1]);
+  }
+  else if(!h && (view === "courses" || independentLesson)){ independentLesson=null; setView("today"); }
 });
 (async () => {
   try{ const me = await api("GET", "/api/me"); await startApp(me); }

@@ -1,7 +1,7 @@
 /* Задачи к урокам, где раньше не было практики: Git, терминал, Next.js, тесты, ORM, кеш, realtime, Docker, деплой, связка фронта и бэка */
 EX.push(
 /* ---------- Git ---------- */
-{id:"git-status",l:"tools",t:"Прочитай git status",mode:"js",
+{id:"git-status",l:"tools",t:"Прочитай git status",mode:"js",prerequisites:["js1"],
  task:"Команда <code>git status --short</code> печатает по строке на файл. Первые два символа — код состояния, потом пробел и путь:\n- <code>??</code> — новый файл, Git за ним ещё не следит\n- <code>A</code> — файл добавлен в коммит\n- <code>M</code> — файл изменён\n- <code>D</code> — файл удалён\n\nБуква может стоять в первой колонке (изменение уже добавлено через <code>git add</code>) или во второй (ещё нет). Для нас колонка не важна.\n\nНапиши функцию <code>parseStatus(text)</code>. Она возвращает объект с четырьмя массивами путей: <code>untracked</code>, <code>added</code>, <code>modified</code>, <code>deleted</code>. Пустые строки пропускай.",
  files:{js:`const output = \` M src/app.js
 M  index.html

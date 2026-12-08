@@ -17,6 +17,7 @@
 - [Подключение источников](docs/vacancy-sources.md)
 - [Подготовка Render и выпуск](docs/deployment.md)
 - [Карьерные материалы и оценка](docs/curriculum.md)
+- [Аудит учебной платформы](docs/AUDIT.md) и [план развития](docs/ROADMAP.md)
 
 ## Направления
 
