@@ -4,6 +4,11 @@ const Career = (() => {
   const tracks = [["frontend","Frontend"],["backend","Backend"],["fullstack","Fullstack"]];
   const levels = [["junior","Junior"],["middle","Middle"],["senior","Senior"]];
   const work = [["remote","Удалённо"],["office","Офис"],["hybrid","Гибрид"]];
+  const markets = [["ru","Россия"],["international","Международный"]];
+  const salaryPeriods = [["hourly","В час"],["weekly","В неделю"],["fortnightly","За две недели"],["monthly","В месяц"],["annual","В год"]];
+  const vacancySorts = [["relevance","По релевантности поиска"],["newest","Сначала новые"],["oldest","Сначала старые"],
+    ["salary","По зарплате ↓"],["salary_asc","По зарплате ↑"],["experience","Сначала с меньшим опытом"],
+    ["closing","Сначала истекающие"],["company","По названию компании"],["matches","По совпадению навыков"]];
   const statuses = [
     ["saved","В избранном"],["interested","Интересует"],["preparing","Готовлюсь"],["test_started","Тестирование начато"],
     ["test_passed","Тестирование пройдено"],["letter_ready","Письмо подготовлено"],["applied","Откликнулся"],["answered","Получен ответ"],
@@ -92,10 +97,10 @@ const Career = (() => {
     const f=v=>Number(v).toLocaleString("ru-RU");
     const range=v.salary_min==null ? `до ${f(v.salary_max)}` : v.salary_max==null ? `от ${f(v.salary_min)}`
       : Number(v.salary_min)===Number(v.salary_max) ? f(v.salary_min) : `${f(v.salary_min)}–${f(v.salary_max)}`;
-    return [range,v.currency].filter(Boolean).join(" ");
+    return [range,v.currency,translated(salaryPeriods,v.salary_period).toLowerCase()].filter(Boolean).join(" ");
   }
   function traits(v){
-    return [translated(tracks,v.direction),translated(levels,v.seniority),translated(work,v.work_format),v.location,salary(v)].filter(Boolean);
+    return [translated(tracks,v.direction),translated(levels,v.seniority),translated(work,v.work_format),translated(markets,v.market),v.location,salary(v)].filter(Boolean);
   }
   function jobCard(v){
     const tags=traits(v);
@@ -103,6 +108,7 @@ const Career = (() => {
       tags.length ? node("p",{className:"career-tags"},tags.join(" · ")) : null,
       v.skills.length ? hint(v.skills.map(skill=>skill.name).join(" · ")) : null,
       v.readiness==null ? null : hint(`Техническая готовность · ${pct(v.readiness)}`),
+      v.source ? link(`Источник — ${v.source}`,v.original_url||v.employer_url) : null,
       group(btn("Открыть",()=>openJob(v.id),"sm"),btn(v.saved?"В избранном":"Сохранить",async button=>{
         v.saved=(await api("PUT",`/api/vacancies/${v.id}/saved`,{saved:!v.saved})).saved;
         button.textContent=v.saved?"В избранном":"Сохранить";
@@ -114,21 +120,31 @@ const Career = (() => {
     const body=node("div",{},status("Загружаю вакансии…"));
     region.append(body);
     try {
-      const {skills,sources,lastSyncAt}=await api("GET","/api/vacancies/options");
+      const {skills,sources,lastSyncAt,currencies=[]}=await api("GET","/api/vacancies/options");
       const params=last.params;
+      const currencyCodes=[...new Set(["RUB","USD","EUR","KZT",...currencies,params.get("currency")].filter(Boolean))];
       const form=node("form",{className:"career-filter"},
         field("Поиск",input("q",params.get("q")||"",{type:"search",maxlength:120,placeholder:"Должность, компания, технология"})),
+        field("Рынок",select("market",markets,params.get("market"),"Все рынки")),
         field("Направление", select("direction",tracks,params.get("direction"),"Все направления")),
         field("Уровень",select("seniority",levels,params.get("seniority"),"Все уровни")),
         field("Формат",select("workFormat",work,params.get("workFormat"),"Любой")),
         field("Местоположение",input("location",params.get("location")||"",{maxlength:120})),
         field("Технология",select("skills",skills.map(item=>[item.slug,item.name]),params.get("skills"),"Любая")),
         field("Минимальная зарплата",input("minSalary",params.get("minSalary")||"",{type:"number",min:0})),
-        field("Валюта",select("currency",[["RUB","₽ (RUB)"],["USD","USD"],["EUR","EUR"],["KZT","KZT"]],params.get("currency"),"Любая")),
+        field("Валюта",select("currency",currencyCodes.map(code=>[code,code==="RUB"?"₽ (RUB)":code]),params.get("currency"),"Любая")),
+        field("Период оплаты",select("salaryPeriod",[...salaryPeriods,["unspecified","Не указан"]],params.get("salaryPeriod"),"Любой")),
         field("Опыт до, месяцев",input("experience",params.get("experience")||"",{type:"number",min:0,max:720})),
         field("За период",select("days",[["1","Сутки"],["7","Неделя"],["30","Месяц"],["90","Три месяца"]],params.get("days"),"За всё время")),
         field("Источник",select("source",sources.map(s=>[s.id,s.name]),params.get("source"),"Все источники")),
-        field("Сортировка",select("sort",[["newest","Сначала новые"],["oldest","Сначала старые"],["salary","По зарплате"],["matches","По совпадению навыков"]],params.get("sort")||"newest")));
+        field("Сортировка",select("sort",vacancySorts,params.get("sort")||"relevance")));
+      const updatePayRequirements = () => {
+        const bySalary = ["salary","salary_asc"].includes(val(form,"sort")) || val(form,"minSalary")!=="";
+        form.elements.currency.required=bySalary;
+        form.elements.salaryPeriod.required=bySalary;
+      };
+      form.addEventListener("input",updatePayRequirements);
+      updatePayRequirements();
       submit(form,async()=>{
         last.params=new URLSearchParams([...new FormData(form)].filter(([,value])=>value));
         await page(0);
@@ -493,5 +509,5 @@ const Career = (() => {
   }
 
   return {views,node,btn,hint,errorMsg,group,card,list,title,field,input,textarea,val,num,select,check,desc,status,link,submit,shell,cursorPage,jobOptions,
-    tracks,levels,work,kinds,translated,fmtDate};
+    tracks,levels,work,markets,salaryPeriods,kinds,translated,fmtDate};
 })();

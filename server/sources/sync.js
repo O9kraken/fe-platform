@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { q, transaction } from "../db.js";
 import { adapters } from "./adapters.js";
-import { parseFeed, parseTelegramVacancy } from "./normalize.js";
+import { parseFeed } from "./normalize.js";
 
 const retention = `least(now() + p.retention_days * interval '1 day', coalesce(p.expires_at, 'infinity'))`;
 
@@ -13,7 +13,7 @@ export async function redactExpiredSources() {
     `);
     await client.query(`
       UPDATE vacancies v SET status='archived', title='Архивная вакансия', company=NULL, direction=NULL, seniority=NULL,
-        salary_min=NULL, salary_max=NULL, currency=NULL, experience_months=NULL, experience_text=NULL, work_format=NULL,
+        salary_min=NULL, salary_max=NULL, currency=NULL, salary_period=NULL, market=NULL, experience_months=NULL, experience_text=NULL, work_format=NULL,
         location=NULL, original_url=NULL, employer_url=NULL, description=NULL, responsibilities=NULL, contact=NULL, apply_url=NULL,
         published_at=NULL, expires_at=NULL, updated_at=now()
       FROM source_permissions p WHERE v.source_id=p.source_id AND v.title <> 'Архивная вакансия'
@@ -46,10 +46,12 @@ async function acquire(id, diagnostic, slot) {
     const { rows } = await client.query(`
       UPDATE source_sync_state ss SET lease_id=$2,lease_until=now()+interval '2 minutes'
       FROM vacancy_sources s JOIN source_permissions p ON p.source_id=s.id
-      WHERE s.id=ss.source_id AND s.id=$1 AND s.archived_at IS NULL
+      WHERE s.id=ss.source_id AND s.id=$1 AND s.archived_at IS NULL AND s.adapter<>'telegram'
         AND (ss.lease_until IS NULL OR ss.lease_until<now()) AND s.verified_at IS NOT NULL
         AND p.can_collect AND p.can_store AND (p.expires_at IS NULL OR p.expires_at>now())
         AND ($3 OR (s.enabled AND ss.next_run_at <= $4::timestamptz + interval '10 minutes'))
+        AND (s.adapter<>'jobicy' OR NOT EXISTS (
+          SELECT FROM sync_runs r WHERE r.source_id=s.id AND r.created_at>now()-interval '1 hour' AND r.status IN ('running','ok','error')))
       RETURNING s.*, p.can_publish, p.can_publish_contacts, ss.cursor, ss.failures
     `, [id, lease, diagnostic, slot]);
     if (!rows.length) return null;
@@ -69,14 +71,14 @@ async function saveVacancy(client, source, item, data) {
   const { rows } = await client.query(`
     INSERT INTO vacancies (source_id,external_id,title,company,direction,seniority,salary_min,salary_max,currency,
       experience_months,experience_text,work_format,location,description,responsibilities,contact,original_url,
-      employer_url,apply_url,published_at,expires_at,status,retention_until)
-    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,${retention}
+      employer_url,apply_url,published_at,expires_at,status,retention_until,salary_period,market)
+    SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,${retention},$24,$25
       FROM source_permissions p WHERE p.source_id=$1
       AND ($18::text IS NULL OR NOT EXISTS (
         SELECT FROM vacancies WHERE employer_url=$18 AND (source_id,external_id) IS DISTINCT FROM ($1::bigint,$2::text)))
     ON CONFLICT (source_id,external_id) DO UPDATE SET
-      title=excluded.title, company=excluded.company, direction=excluded.direction, seniority=excluded.seniority,
-      salary_min=excluded.salary_min, salary_max=excluded.salary_max, currency=excluded.currency,
+      title=excluded.title, company=excluded.company, direction=excluded.direction, seniority=excluded.seniority,market=excluded.market,
+      salary_min=excluded.salary_min, salary_max=excluded.salary_max, currency=excluded.currency,salary_period=excluded.salary_period,
       experience_months=excluded.experience_months,experience_text=excluded.experience_text,work_format=excluded.work_format,
       location=excluded.location,description=excluded.description,responsibilities=excluded.responsibilities,contact=excluded.contact,
       original_url=excluded.original_url,employer_url=excluded.employer_url,apply_url=excluded.apply_url,
@@ -88,7 +90,7 @@ async function saveVacancy(client, source, item, data) {
   `, [source.id, item.external_id, data.title, data.company, data.direction, data.seniority, data.salaryMin, data.salaryMax,
     data.currency, data.experienceMonths, data.experienceText, data.workFormat, data.location, data.description, data.responsibilities,
     source.can_publish_contacts ? data.contact : null, data.originalUrl, data.employerUrl, data.applyUrl, data.publishedAt, data.expiresAt, status,
-    source.adapter === "himalayas"]);
+    Boolean(adapters[source.adapter].snapshot), data.salaryPeriod, data.market]);
   if (!rows.length) return { duplicates: 1, vacancies: 0 };
   if (source.adapter === "partner_feed") {
     await client.query("DELETE FROM vacancy_skills WHERE vacancy_id=$1", [rows[0].id]);
@@ -104,7 +106,17 @@ async function saveVacancy(client, source, item, data) {
 
 async function processSource(source, slot, diagnostic) {
   const adapter = adapters[source.adapter];
-  const feed = adapter.pull ? parseFeed(await adapter.pull(source)) : null;
+  const feed = parseFeed(await adapter.pull(source));
+  const activeIds = feed.items.map(item=>item.id);
+  let closedIds = [];
+  if (adapter.checkMissing) {
+    const { rows } = await q(`SELECT external_id FROM vacancies WHERE source_id=$1 AND status='active'
+      AND coalesce(expires_at,coalesce(published_at,created_at)+interval '30 days')>now()
+      AND NOT (external_id=ANY($2::text[])) ORDER BY coalesce(published_at,created_at) DESC,id DESC LIMIT 75`,[source.id,activeIds]);
+    const checked = await adapter.checkMissing(rows.map(item=>item.external_id));
+    activeIds.push(...checked.active);
+    closedIds = checked.closed;
+  }
   return transaction(async client => {
     // Permission edits and final publication are serialized for each source.
     const current = await client.query(`
@@ -118,33 +130,30 @@ async function processSource(source, slot, diagnostic) {
     if (!current.rows.length) throw new Error("source_changed");
     const permissions = { ...source, ...current.rows[0] };
     const totals = { publications: 0, vacancies: 0, duplicates: 0 };
-    for (const item of feed?.items || []) {
+    for (const item of feed.items) {
       const saved = await upsertPublication(client, source.id, item.id, item.revision, item.vacancy);
       if (saved?.created) totals.publications++;
       if (!saved) totals.duplicates++;
     }
-    if (feed) await client.query("SELECT pg_advisory_xact_lock(981036241)");
+    await client.query("SELECT pg_advisory_xact_lock(981036241)");
     const pending = await client.query(`
       SELECT external_id,revision,raw FROM source_publications WHERE source_id=$1
       AND (processed_revision IS NULL OR processed_revision < revision) ORDER BY seen_at,external_id LIMIT 100
     `, [source.id]);
     for (const item of pending.rows) {
       if (["vacancies", "mixed"].includes(source.category)) {
-        const data = feed ? item.raw : parseTelegramVacancy(source, item.raw);
-        if (data) {
-          const result = await saveVacancy(client, permissions, item, data);
-          totals.vacancies += result.vacancies;
-          totals.duplicates += result.duplicates;
-        }
+        const result = await saveVacancy(client, permissions, item, item.raw);
+        totals.vacancies += result.vacancies;
+        totals.duplicates += result.duplicates;
       }
       await client.query("UPDATE source_publications SET processed_revision=$3 WHERE source_id=$1 AND external_id=$2",
         [source.id, item.external_id, item.revision]);
     }
-    if (source.adapter === "himalayas") {
-      // Reconcile only after all pages in the configured selection were retrieved successfully.
-      await client.query(`UPDATE vacancies SET status='archived',updated_at=now()
+    if (adapter.snapshot) {
+      // Reconcile only after the configured pages and availability checks succeeded.
+      await client.query(`UPDATE vacancies SET status=CASE WHEN external_id=ANY($3::text[]) THEN 'closed' ELSE 'archived' END,updated_at=now()
         WHERE source_id=$1 AND status='active' AND (expires_at<=now() OR NOT (external_id=ANY($2::text[])))`,
-      [source.id,feed.items.map(item=>item.id)]);
+      [source.id,activeIds,closedIds]);
     }
     await client.query(`
       UPDATE source_sync_state SET cursor=coalesce($2,cursor),last_success_at=now(),last_error=NULL,failures=0,
@@ -152,7 +161,7 @@ async function processSource(source, slot, diagnostic) {
         next_run_at=CASE WHEN $9 THEN next_run_at ELSE $6::timestamptz + $7::integer * interval '1 minute' END,
         lease_id=NULL,lease_until=NULL
       WHERE source_id=$1 AND lease_id=$8
-    `, [source.id, feed?.nextCursor, totals.publications, totals.vacancies, totals.duplicates, slot, source.sync_interval_minutes, source.lease, diagnostic]);
+    `, [source.id, feed.nextCursor, totals.publications, totals.vacancies, totals.duplicates, slot, source.sync_interval_minutes, source.lease, diagnostic]);
     await client.query("UPDATE vacancy_sources SET status='active' WHERE id=$1 AND enabled", [source.id]);
     await client.query("UPDATE sync_runs SET status='ok',finished_at=now(),metrics=$2 WHERE id=$1", [source.runId, totals]);
     return totals;
@@ -183,7 +192,7 @@ export async function syncSources({ slot = new Date(), retry = false } = {}) {
   const { rows } = await q(`
     SELECT s.id FROM vacancy_sources s JOIN source_sync_state ss ON ss.source_id=s.id
     JOIN source_permissions p ON p.source_id=s.id
-    WHERE s.enabled AND s.archived_at IS NULL AND s.verified_at IS NOT NULL
+    WHERE s.enabled AND s.archived_at IS NULL AND s.verified_at IS NOT NULL AND s.adapter<>'telegram'
       AND p.can_collect AND p.can_store AND (p.expires_at IS NULL OR p.expires_at>now())
       AND ss.next_run_at <= $1::timestamptz + interval '10 minutes' AND (NOT $2 OR ss.failures>0)
     ORDER BY ss.next_run_at,s.id LIMIT 40
@@ -205,7 +214,8 @@ export async function scheduledSync({ slot, retry=false }) {
 }
 
 export async function initializePublicVacancies() {
+  const snapshots = Object.keys(adapters).filter(key=>adapters[key].snapshot);
   const { rows } = await q(`SELECT s.id FROM vacancy_sources s JOIN source_sync_state ss ON ss.source_id=s.id
-    WHERE s.adapter='himalayas' AND s.enabled AND ss.last_success_at IS NULL AND ss.next_run_at<=now()`);
+    WHERE s.adapter=ANY($1::text[]) AND s.enabled AND ss.last_success_at IS NULL AND ss.next_run_at<=now()`,[snapshots]);
   for (const { id } of rows) await syncSource(id,{diagnostic:true});
 }

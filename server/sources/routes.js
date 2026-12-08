@@ -6,7 +6,7 @@ import { adapters, suggestCategory } from "./adapters.js";
 import { syncSource } from "./sync.js";
 
 const category = z.enum(["vacancies", "interviews", "tests", "practice", "education", "news", "mixed"]);
-const adapter = z.enum(["telegram", "partner_feed"]);
+const adapter = z.literal("partner_feed").default("partner_feed");
 const settings = z.object({
   name: textField(120).optional(),
   category: category.optional(),
@@ -38,7 +38,7 @@ export const audit = (client, user, resource, id, action) => client.query(
 const record = (client, user, id, action) => audit(client, user, "source", id, action);
 
 async function find(id, query = q) {
-  const { rows } = await query(`${view} WHERE s.id=$1`, [id]);
+  const { rows } = await query(`${view} WHERE s.id=$1 AND s.adapter<>'telegram'`, [id]);
   if (!rows.length) throw new HttpError(404, "Источник не найден.");
   return rows[0];
 }
@@ -52,7 +52,7 @@ export const sourceRoutes = Router();
 
 sourceRoutes.get("/", handle(async (req, res) => {
   const after = req.query.after ? parse(identifier, req.query.after) : "0";
-  const { rows } = await q(`${view} WHERE s.id>$1 ORDER BY s.id LIMIT 51`, [after]);
+  const { rows } = await q(`${view} WHERE s.id>$1 AND s.adapter<>'telegram' ORDER BY s.id LIMIT 51`, [after]);
   res.json({ items: rows.slice(0, 50), next: rows.length > 50 ? rows[49].id : null });
 }));
 
@@ -62,10 +62,9 @@ sourceRoutes.post("/", handle(async (req, res) => {
   const name = body.name || identity.key.slice(0, 120);
   const id = await transaction(async client => {
     const { rows } = await client.query(`
-      INSERT INTO vacancy_sources(adapter, canonical_key, telegram_chat_id, link, name, category, kind)
-      VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING id
-    `, [body.adapter, identity.key, identity.chatId, identity.link, name, body.category || suggestCategory(name),
-      body.adapter === "partner_feed" ? "feed" : null]);
+      INSERT INTO vacancy_sources(adapter, canonical_key, link, name, category, kind)
+      VALUES ($1,$2,$3,$4,$5,'feed') ON CONFLICT DO NOTHING RETURNING id
+    `, [body.adapter, identity.key, identity.link, name, body.category || suggestCategory(name)]);
     if (!rows.length) throw new HttpError(409, "Источник уже есть в реестре.");
     await client.query("INSERT INTO source_sync_state(source_id) VALUES ($1)", [rows[0].id]);
     await record(client, req.user.id, rows[0].id, "create");
@@ -100,7 +99,6 @@ sourceRoutes.put("/:id/permission", handle(async (req, res) => {
   await transaction(async client => {
     await client.query("SELECT id FROM vacancy_sources WHERE id=$1 FOR UPDATE", [id]);
     const source = await find(id, client.query.bind(client));
-    if (p.ai && source.adapter === "telegram") throw new HttpError(400, "Для ИИ требуется отдельно лицензированный источник вне Telegram.");
     await client.query(`
       INSERT INTO source_permissions(source_id,evidence,can_collect,can_store,can_publish,can_publish_contacts,can_use_ai,retention_days,expires_at,approved_by)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
@@ -131,25 +129,20 @@ sourceRoutes.post("/:id/verify", handle(async (req, res) => {
     });
     throw error instanceof HttpError ? error : new HttpError(409, "Источник недоступен.");
   }
-  try {
-    await transaction(async client => {
-      await client.query("SELECT id FROM vacancy_sources WHERE id=$1 FOR UPDATE", [id]);
-      const current = await find(id, client.query.bind(client));
-      const approved = current.can_collect && current.can_store &&
-        (!current.permission_expires_at || new Date(current.permission_expires_at) > new Date());
-      const enable = approved && !current.archived_at && current.status !== "disabled";
-      await client.query(`
-        UPDATE vacancy_sources SET kind=$2, telegram_chat_id=$3, name=$4, verified_at=now(), enabled=$5,
-          status=CASE WHEN archived_at IS NOT NULL OR status='disabled' THEN 'disabled' WHEN $5 THEN 'active' ELSE 'permission_required' END
-        WHERE id=$1
-      `, [id, result.kind, result.chatId, result.name.slice(0, 120), Boolean(enable)]);
-      await client.query("UPDATE source_sync_state SET last_error=NULL, next_run_at=now() WHERE source_id=$1", [id]);
-      await record(client, req.user.id, id, "verify");
-    });
-  } catch (error) {
-    if (error.code === "23505") throw new HttpError(409, "Этот Telegram-чат уже подключён под другим именем.");
-    throw error;
-  }
+  await transaction(async client => {
+    await client.query("SELECT id FROM vacancy_sources WHERE id=$1 FOR UPDATE", [id]);
+    const current = await find(id, client.query.bind(client));
+    const approved = current.can_collect && current.can_store &&
+      (!current.permission_expires_at || new Date(current.permission_expires_at) > new Date());
+    const enable = approved && !current.archived_at && current.status !== "disabled";
+    await client.query(`
+      UPDATE vacancy_sources SET kind=$2, name=$3, verified_at=now(), enabled=$4,
+        status=CASE WHEN archived_at IS NOT NULL OR status='disabled' THEN 'disabled' WHEN $4 THEN 'active' ELSE 'permission_required' END
+      WHERE id=$1
+    `, [id, result.kind, result.name.slice(0, 120), Boolean(enable)]);
+    await client.query("UPDATE source_sync_state SET last_error=NULL, next_run_at=now() WHERE source_id=$1", [id]);
+    await record(client, req.user.id, id, "verify");
+  });
   res.json(await find(id));
 }));
 

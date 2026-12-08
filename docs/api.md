@@ -8,6 +8,9 @@
 | `GET/PATCH /api/me`, `POST /api/me/password` | Текущий аккаунт |
 | `GET /api/docs`, `GET/PUT /api/docs/:name` | Существующие учебные документы |
 | `GET /api/vacancies`, `/options`, `/:id` | Актуальные вакансии, доступные фильтры, карточка |
+| `GET /api/vacancies?sort=relevance` | Ранжирование по точному названию, совпадению в названии, компании и затем в описании. Другие значения `sort` включают `newest`, `oldest`, `salary`, `salary_asc`, `experience`, `closing`, `company`, `matches` |
+| `GET /api/vacancies?market=ru` | Российский рынок. `market=international` выбирает международные ленты. При равной релевантности российские вакансии показываются раньше |
+| `GET /api/vacancies?sort=salary&currency=USD&salaryPeriod=annual` | Сортировка по верхней известной границе вилки в выбранной валюте и за выбранный период. `salaryPeriod` принимает `hourly`, `weekly`, `fortnightly`, `monthly`, `annual`, `unspecified`. При запросе зарплатной сортировки без периода сравниваются записи с неизвестным периодом |
 | `GET /api/vacancies/saved`, `PUT /api/vacancies/:id/saved` | Избранное. PUT принимает `{"saved":true}` или `false` в поле saved |
 | `GET/PUT /api/candidate` | Профиль, заявленные навыки, сведения о тестах |
 | `GET/PUT/DELETE /api/candidate/resume` | Файл резюме. PUT принимает `name` и `contents` в base64 |

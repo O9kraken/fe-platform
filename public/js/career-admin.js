@@ -1,6 +1,6 @@
 (() => {
   const {node,btn,hint,errorMsg,group,card,list,field,input,textarea,val,num,select,check,desc,status,link,submit,shell,
-    cursorPage,jobOptions,tracks,levels,work,kinds,translated,fmtDate}=Career;
+    cursorPage,jobOptions,tracks,levels,work,markets,salaryPeriods,kinds,translated,fmtDate}=Career;
   const categories=[["vacancies","Вакансии"],["interviews","Вопросы для собеседований"],["tests","Технические тесты"],
     ["practice","Практические задачи"],["education","Образовательные материалы"],["news","Новости технологий"],["mixed","Смешанный контент"]];
   const sourceStates=[["active","Активен"],["disabled","Отключён"],["pending","Ожидает проверки"],
@@ -24,12 +24,11 @@
 
   async function showSources(body){
     const form=node("form",{className:"career-filter"},
-      field("Платформа",select("adapter",[["telegram","Telegram"],["partner_feed","Партнёрская JSON‑лента"]],"telegram")),
-      field("Адрес",input("address","",{required:true,maxlength:1000,placeholder:"@username, ссылка или ID"})),
+      field("Адрес партнёрской JSON-ленты",input("address","",{type:"url",required:true,maxlength:1000,placeholder:"https://…"})),
       field("Название",input("name","",{maxlength:120})),
       field("Категория",select("category",categories,"","Определить автоматически")));
     submit(form,async()=>{
-      const payload={adapter:val(form,"adapter"),address:val(form,"address")};
+      const payload={address:val(form,"address")};
       for(const field of ["name","category"]) if(val(form,field)) payload[field]=val(form,field);
       await api("POST","/api/admin/sources",payload);
       await Career.views.sources();
@@ -107,12 +106,14 @@
   ];
   function vacancyForm(v,skills){
     const numeric=[["salaryMin","Зарплата от","salary_min"],["salaryMax","Зарплата до","salary_max"],["experienceMonths","Опыт, месяцев","experience_months"]];
-    const dates=[["publishedAt","Дата публикации","published_at"],["expiresAt","Дата закрытия","expires_at"]];
+    const dates=[["publishedAt","Дата публикации","published_at"],["expiresAt","Срок актуальности","expires_at"]];
     const form=node("form",{className:"career-form"},
       node("div",{className:"career-grid"},
         vacancyInputs.map(([name,label,key])=>field(label,input(name,v[key]||"",{required:name==="title",type:name.endsWith("Url")?"url":"text"}))),
         field("Направление",select("direction",tracks,v.direction,"Не указано")),field("Уровень",select("seniority",levels,v.seniority,"Не указан")),
         field("Формат",select("workFormat",work,v.work_format,"Не указан")),field("Состояние",select("status",vacancyStates,v.status||"review")),
+        field("Рынок",select("market",markets,v.market,"Не указан")),
+        field("Период оплаты",select("salaryPeriod",salaryPeriods,v.salary_period,"Не указан")),
         numeric.map(([name,label,key])=>field(label,input(name,v[key]??"",{type:"number",min:0,step:name==="experienceMonths"?1:0.01}))),
         dates.map(([name,label,key])=>field(label,input(name,moscowDate(v[key]),{type:"date"})))),
       field("Описание",textarea("description",v.description||"",10000)),field("Обязанности",textarea("responsibilities",v.responsibilities||"",6000)),
@@ -121,7 +122,7 @@
       hint("Перечислите коды навыков через запятую. Знак ? обозначает дополнительный навык."),
       !v.source_id ? check("aiApproved","Оператор подтвердил право передавать эти данные вакансии ИИ",v.ai_approved) : null);
     submit(form,async()=>{
-      const payload=Object.fromEntries([...vacancyInputs.map(([name])=>name),"direction","seniority","workFormat","description","responsibilities","status"]
+      const payload=Object.fromEntries([...vacancyInputs.map(([name])=>name),"direction","seniority","workFormat","description","responsibilities","status","salaryPeriod","market"]
         .map(name=>[name,val(form,name)||null]));
       for(const [name] of numeric) payload[name]=num(form,name);
       for(const [name] of dates) payload[name]=val(form,name)?new Date(`${val(form,name)}T${name==="expiresAt"?"23:59:59":"00:00:00"}+03:00`).toISOString():null;

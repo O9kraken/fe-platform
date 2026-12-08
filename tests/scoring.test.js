@@ -2,8 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { scoreAttempt } from "../server/scoring.js";
 import { gradeCode } from "../server/grade-code.js";
-import { telegramIdentity } from "../server/sources/adapters.js";
-import { parseTelegramVacancy } from "../server/sources/normalize.js";
 
 test("оценка навыков применяет вес требований и показывает пропуски",()=>{
   const requirements=[{slug:"js",name:"JS",required:true},{slug:"css",name:"CSS",required:false},{slug:"sql",name:"SQL",required:true}];
@@ -20,20 +18,4 @@ test("серверная практика проверяет результат 
   assert.deepEqual(await gradeCode("function solution(n) { return n*2; }",cases),{passed:2,total:2});
   assert.deepEqual(await gradeCode("function solution(){ return typeof process; }",[{args:[],expected:"undefined"}]),{passed:1,total:1});
   assert.deepEqual(await gradeCode("function solution(){ return false; }",cases),{passed:0,total:2});
-});
-
-test("Telegram принимает канонические имена и сохраняет только найденные поля",()=>{
-  assert.equal(telegramIdentity("@JScript_jobs").key,telegramIdentity("https://t.me/jscript_jobs").key);
-  assert.equal(telegramIdentity("-1000012345").chatId,"-1000012345");
-  assert.throws(()=>telegramIdentity("https://example.test/other"));
-  const vacancy=parseTelegramVacancy({category:"vacancies"},{text:"Вакансия: Frontend Developer\nКомпания: Example\nФормат: офис",
-    date:"2026-01-03T10:00:00Z",permalink:"https://t.me/example/1"});
-  assert.equal(vacancy.status,"active");
-  assert.equal(vacancy.workFormat,"office");
-  assert.equal(vacancy.salaryMin,null);
-  const salary=parseTelegramVacancy({category:"vacancies"},{text:"Вакансия: Middle Frontend Developer\nЗарплата: 150–200 тыс ₽",
-    date:"2026-01-03T10:00:00Z",permalink:"https://t.me/example/1"});
-  assert.equal(salary.salaryMin,150000);
-  assert.equal(salary.salaryMax,200000);
-  assert.equal(salary.seniority,"middle");
 });
