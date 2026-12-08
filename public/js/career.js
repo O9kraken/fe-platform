@@ -205,7 +205,7 @@ const Career = (() => {
           desc("Опыт",v.experience_text || (v.experience_months==null?"":`От ${v.experience_months} мес.`)),
           desc("Контакт работодателя",v.contact),
           hint([v.source,v.published_at?fmtDate(v.published_at):null,"Актуальна"].filter(Boolean).join(" · ")),
-          group(link("Оригинал публикации",v.original_url||v.employer_url)),
+          group(link(v.source ? `Оригинал на ${v.source}` : "Оригинал публикации",v.original_url||v.employer_url)),
           group(btn(pending?"Продолжить тест":completed?"Повторить тест":"Откликнуться · пройти тест",start,"sm cta"),
             btn(v.saved?"В избранном":"В избранное",async button=>{
               v.saved=(await api("PUT",`/api/vacancies/${id}/saved`,{saved:!v.saved})).saved;

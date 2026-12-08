@@ -81,12 +81,14 @@ async function saveVacancy(client, source, item, data) {
       location=excluded.location,description=excluded.description,responsibilities=excluded.responsibilities,contact=excluded.contact,
       original_url=excluded.original_url,employer_url=excluded.employer_url,apply_url=excluded.apply_url,
       published_at=excluded.published_at,expires_at=excluded.expires_at,
-      status=CASE WHEN vacancies.status='active' AND excluded.status='review' THEN vacancies.status ELSE excluded.status END,
+      status=CASE WHEN vacancies.status='active' AND excluded.status='review' THEN vacancies.status
+        WHEN $23 AND vacancies.status='closed' THEN 'closed' ELSE excluded.status END,
       retention_until=excluded.retention_until,updated_at=now()
     RETURNING id,(xmax=0) AS created
   `, [source.id, item.external_id, data.title, data.company, data.direction, data.seniority, data.salaryMin, data.salaryMax,
     data.currency, data.experienceMonths, data.experienceText, data.workFormat, data.location, data.description, data.responsibilities,
-    source.can_publish_contacts ? data.contact : null, data.originalUrl, data.employerUrl, data.applyUrl, data.publishedAt, data.expiresAt, status]);
+    source.can_publish_contacts ? data.contact : null, data.originalUrl, data.employerUrl, data.applyUrl, data.publishedAt, data.expiresAt, status,
+    source.adapter === "himalayas"]);
   if (!rows.length) return { duplicates: 1, vacancies: 0 };
   if (source.adapter === "partner_feed") {
     await client.query("DELETE FROM vacancy_skills WHERE vacancy_id=$1", [rows[0].id]);
@@ -101,7 +103,8 @@ async function saveVacancy(client, source, item, data) {
 }
 
 async function processSource(source, slot, diagnostic) {
-  const feed = source.adapter === "partner_feed" ? parseFeed(await adapters.partner_feed.pull(source)) : null;
+  const adapter = adapters[source.adapter];
+  const feed = adapter.pull ? parseFeed(await adapter.pull(source)) : null;
   return transaction(async client => {
     // Permission edits and final publication are serialized for each source.
     const current = await client.query(`
@@ -137,12 +140,19 @@ async function processSource(source, slot, diagnostic) {
       await client.query("UPDATE source_publications SET processed_revision=$3 WHERE source_id=$1 AND external_id=$2",
         [source.id, item.external_id, item.revision]);
     }
+    if (source.adapter === "himalayas") {
+      // Reconcile only after all pages in the configured selection were retrieved successfully.
+      await client.query(`UPDATE vacancies SET status='archived',updated_at=now()
+        WHERE source_id=$1 AND status='active' AND (expires_at<=now() OR NOT (external_id=ANY($2::text[])))`,
+      [source.id,feed.items.map(item=>item.id)]);
+    }
     await client.query(`
       UPDATE source_sync_state SET cursor=coalesce($2,cursor),last_success_at=now(),last_error=NULL,failures=0,
         publications_count=publications_count+$3,vacancies_count=vacancies_count+$4,duplicates_count=duplicates_count+$5,
-        next_run_at=$6::timestamptz + $7::integer * interval '1 minute', lease_id=NULL,lease_until=NULL
+        next_run_at=CASE WHEN $9 THEN next_run_at ELSE $6::timestamptz + $7::integer * interval '1 minute' END,
+        lease_id=NULL,lease_until=NULL
       WHERE source_id=$1 AND lease_id=$8
-    `, [source.id, feed?.nextCursor, totals.publications, totals.vacancies, totals.duplicates, slot, source.sync_interval_minutes, source.lease]);
+    `, [source.id, feed?.nextCursor, totals.publications, totals.vacancies, totals.duplicates, slot, source.sync_interval_minutes, source.lease, diagnostic]);
     await client.query("UPDATE vacancy_sources SET status='active' WHERE id=$1 AND enabled", [source.id]);
     await client.query("UPDATE sync_runs SET status='ok',finished_at=now(),metrics=$2 WHERE id=$1", [source.runId, totals]);
     return totals;
@@ -192,4 +202,10 @@ export async function scheduledSync({ slot, retry=false }) {
     if (!(rows[0]?.sync_hours_utc || []).includes(slot.getUTCHours())) return [];
   }
   return syncSources({slot,retry});
+}
+
+export async function initializePublicVacancies() {
+  const { rows } = await q(`SELECT s.id FROM vacancy_sources s JOIN source_sync_state ss ON ss.source_id=s.id
+    WHERE s.adapter='himalayas' AND s.enabled AND ss.last_success_at IS NULL AND ss.next_run_at<=now()`);
+  for (const { id } of rows) await syncSource(id,{diagnostic:true});
 }

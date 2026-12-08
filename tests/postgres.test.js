@@ -136,6 +136,50 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   assert.equal((await api(`/api/vacancies/${imported.rows[0].id}`)).status,404);
   await q("DELETE FROM vacancies WHERE source_id=$1",[source.id]);
   await q("DELETE FROM vacancy_sources WHERE id=$1",[source.id]);
+
+  const { adapters }=await import("../server/sources/adapters.js");
+  const { normalizeHimalayas }=await import("../server/sources/himalayas.js");
+  const apiSource=(await q(`INSERT INTO vacancy_sources(adapter,canonical_key,kind,name,link,category,status,enabled,verified_at)
+    VALUES('himalayas',$1,'feed','Himalayas test','https://himalayas.app/jobs','vacancies','active',true,now()) RETURNING id`,[username])).rows[0];
+  await q(`INSERT INTO source_permissions(source_id,evidence,can_collect,can_store,can_publish,can_publish_contacts,can_use_ai,retention_days)
+    SELECT $1,p.evidence,p.can_collect,p.can_store,p.can_publish,p.can_publish_contacts,p.can_use_ai,p.retention_days
+    FROM source_permissions p JOIN vacancy_sources s ON s.id=p.source_id WHERE s.canonical_key='himalayas'`,[apiSource.id]);
+  await q("INSERT INTO source_sync_state(source_id) VALUES ($1)",[apiSource.id]);
+  const guid=`https://himalayas.app/companies/example/jobs/${username}`;
+  const applyLink=`${guid}?utm_source=api`;
+  const nowMillis=Date.now();
+  const frontend={title:"Fixture Himalayas Frontend",companyName:"Example",guid,applicationLink:applyLink,
+    expiryDate:Math.floor(nowMillis/1000)+3600,locationRestrictions:["Germany"],seniority:["Mid-level"],minSalary:90000,currency:"EUR",salaryPeriod:"annual"};
+  const expired={...frontend,guid:`${guid}-old`,expiryDate:Math.floor(nowMillis/1000)-60};
+  let published=[frontend,expired];
+  let fetchError=false;
+  const realPull=adapters.himalayas.pull;
+  adapters.himalayas.pull=async()=>{
+    if (fetchError) throw new Error("fixture_api_unavailable");
+    return normalizeHimalayas([{jobs:published},{jobs:published}],new Date(nowMillis));
+  };
+  t.after(()=>{adapters.himalayas.pull=realPull;});
+  assert.equal((await syncSource(apiSource.id,{diagnostic:true})).vacancies,1);
+  assert.equal((await syncSource(apiSource.id,{diagnostic:true})).vacancies,0);
+  const {items}=await (await api(`/api/vacancies?source=${apiSource.id}`)).json();
+  assert.equal(items.length,1);
+  const [external]=items;
+  assert.equal(external.apply_url,applyLink);
+  assert.equal(external.original_url,guid);
+  assert.equal(external.seniority,"middle");
+  assert.equal(external.salary_min,null);
+  assert.equal((await api(`/api/vacancies/${external.id}/saved`,"PUT",{saved:true})).status,200);
+  fetchError=true;
+  assert.equal((await syncSource(apiSource.id,{diagnostic:true})).status,"error");
+  assert.equal((await api(`/api/vacancies/${external.id}`)).status,200);
+  fetchError=false;
+  published=[];
+  assert.equal((await syncSource(apiSource.id,{diagnostic:true})).status,"ok");
+  assert.equal((await api(`/api/vacancies/${external.id}`)).status,404);
+  assert.equal((await (await api("/api/vacancies/saved")).json()).items.find(item=>item.id===external.id).current,false);
+  await q("DELETE FROM vacancies WHERE source_id=$1",[apiSource.id]);
+  await q("DELETE FROM vacancy_sources WHERE id=$1",[apiSource.id]);
+
   await q("DELETE FROM users WHERE id=$1",[user.id]);
   await q("DELETE FROM vacancies WHERE id=$1",[vacancy.id]);
 });

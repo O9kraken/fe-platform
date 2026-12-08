@@ -2,6 +2,7 @@ import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
 import { HttpError, httpsUrl } from "../http.js";
+import { himalayasAdapter } from "./himalayas.js";
 
 const hosts = new Set((process.env.JOB_FEED_HOSTS || "").toLowerCase().split(",").map(host => host.trim()).filter(Boolean));
 const categories = [
@@ -45,9 +46,13 @@ for (const [address, bits] of [
   ["198.18.0.0", 15], ["198.51.100.0", 24], ["203.0.113.0", 24], ["224.0.0.0", 3],
 ]) nonPublic.addSubnet(address, bits);
 
-async function getFeed(input, cursor) {
+function getFeed(input, cursor) {
   const url = partnerUrl(input);
   if (cursor) url.searchParams.set("cursor", cursor);
+  return getJson(url);
+}
+
+async function getJson(url) {
   // Pass the vetted address to TLS while keeping the original hostname for verification.
   const addresses = await lookup(url.hostname, { all: true, family: 4 });
   if (!addresses.length || addresses.some(({ address }) => nonPublic.check(address))) throw new Error("feed_address");
@@ -103,6 +108,7 @@ async function bot(method, params) {
 }
 
 export const adapters = {
+  himalayas: himalayasAdapter(getJson),
   telegram: {
     identity: telegramIdentity,
     async verify(source) {
