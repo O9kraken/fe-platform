@@ -94,5 +94,7 @@ h1 { font-size: clamp(1.75rem, 1.4rem + 2vw, 2.5rem); }
 .estimate :is(input[type="number"], button) { min-height: 2.75rem; font: inherit; }
 .estimate input[aria-invalid="true"] { border: 2px solid #a12020; }
 .estimate button { padding: 0.25rem 0.75rem; color: #fff; background: var(--link); border: 0; border-radius: 0.3rem; cursor: pointer; }
+.estimate button:disabled { opacity: 0.65; cursor: wait; }
+.catalog-status { margin-block: 0.75rem; }
 .estimate [role="alert"] { margin: 0; color: #a12020; }
 .estimate output { font-weight: 700; }

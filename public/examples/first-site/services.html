@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Учебная визитка с адаптивными карточками и калькулятором стоимости услуг.">
   <title>Услуги · Учебная визитка</title>
-  <link rel="stylesheet" href="css/style.css?v=3">
-  <script type="module" src="services.js?v=1"></script>
+  <link rel="stylesheet" href="css/style.css?v=4">
+  <script type="module" src="services.js?v=2"></script>
 </head>
 <body>
   <a class="skip-link" href="#content">К содержанию</a>
@@ -36,8 +36,10 @@
     </div>
     <section class="estimate" aria-labelledby="estimate-title">
       <h2 id="estimate-title">Учебная смета</h2>
-      <p>Цены условные. Расчёт выполняется в браузере.</p>
-      <noscript><p>Для интерактивного расчёта включи JavaScript.</p></noscript>
+      <p>Цены условные. Количество услуг и результат расчёта остаются в браузере.</p>
+      <noscript><p>Для загрузки цен и расчёта включи JavaScript.</p></noscript>
+      <p class="catalog-status" id="catalog-status" role="status" tabindex="-1"></p>
+      <button id="catalog-retry" type="button" hidden>Повторить загрузку</button>
       <form id="estimate-form" novalidate hidden>
         <fieldset aria-describedby="quantity-guide">
           <legend>Количество услуг</legend>

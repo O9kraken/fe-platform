@@ -131,7 +131,7 @@ element.addEventListener("тип", (event) => { ... });
 |---|---|
 | `click` | клик или Enter на кнопке |
 | `input` | каждое изменение текста в поле |
-| `change` | значение изменили и ушли с поля (select, checkbox) |
+| `change` | пользователь подтвердил изменение. Для чекбокса обычно при переключении, для текстового поля после смены фокуса |
 | `submit` | отправка формы (кнопкой или Enter) |
 | `keydown` | нажатие клавиши |
 | `DOMContentLoaded` | HTML загружен |
@@ -143,34 +143,36 @@ element.addEventListener("тип", (event) => { ... });
 - `event.preventDefault()` — отменить действие браузера: отправку формы, переход по ссылке.
 - `event.key` — какая клавиша нажата.
 
-?: Почему для формы слушают `submit` на самой форме, а не `click` на кнопке? || Форму можно отправить не только кликом, но и клавишей Enter в любом поле. `submit` срабатывает в обоих случаях, а `click` на кнопке пропустит Enter.
+?: Какое событие подсказывает, что пользователь отправляет форму? || `submit` на форме. Оно охватывает нажатие кнопки и отправку с клавиатуры. Браузер иногда вызывает `click` на кнопке при Enter, но код формы может работать через один общий обработчик `submit`.
 
 ### Пример
 ```html
-<form id="subscribe">
-  <input name="email" type="email" required>
-  <button>Подписаться</button>
+<form id="quote">
+  <label for="quantity">Количество услуг</label>
+  <input id="quantity" type="number" min="1" max="10" value="1" required>
+  <button type="submit">Рассчитать</button>
 </form>
-<p id="result"></p>
+<output id="total" for="quantity"></output>
 ```
 
 ```js
-const form = document.querySelector("#subscribe");
-const result = document.querySelector("#result");
+const form = document.querySelector("#quote");
+const quantity = document.querySelector("#quantity");
+const total = document.querySelector("#total");
 
 form.addEventListener("submit", (event) => {
   event.preventDefault();
-  const email = new FormData(form).get("email");
-  result.textContent = `Спасибо! Письмо придёт на ${email}`;
-  form.reset();
+  const amount = quantity.valueAsNumber;
+  total.textContent = `Итого: ${amount * 5000} ₽`;
 });
+form.addEventListener("input", () => { total.textContent = ""; });
 ```
 
-?! Пользователь ввёл `anna@mail.ru` и нажал Enter. Что произойдёт? А если убрать строку `preventDefault()`? || Под формой появится «Спасибо! Письмо придёт на anna@mail.ru», поле очистится, страница не перезагрузится. Без `preventDefault` браузер отправит форму обычным способом и перезагрузит страницу — сообщение мелькнёт и исчезнет.
+?! Пользователь ввёл `2`, нажал Enter и затем изменил количество на `3`. Что произойдёт? || После Enter форма покажет 10 000 ₽. Когда поле изменится, событие `input` очистит устаревшую сумму. Следующий `submit` покажет 15 000 ₽.
 
 ### Частые ошибки
 - **Результат вызова вместо функции:** `addEventListener("click", handle())` — `handle` выполнится сразу при загрузке.
-- **`click` на кнопке отправки** — Enter в поле не сработает.
+- **Дублирование расчёта в `click` и `keydown`.** Один обработчик `submit` позволяет сохранить стандартную работу формы с клавиатуры.
 - **Нет `preventDefault`** — форма перезагружает страницу, и все изменения исчезают за долю секунды.
 
 ### Проверь себя
@@ -179,7 +181,7 @@ form.addEventListener("submit", (event) => {
 ?? Объясни своими словами, что делает `preventDefault()`. || Отменяет стандартное действие браузера для события: отправку формы с перезагрузкой, переход по ссылке и так далее.
 
 ### Мини-задание
-Сделай форму с полем имени. По отправке без перезагрузки выводи под формой «Привет, Имя!». Добавь счётчик символов под полем, который обновляется при каждом вводе (событие `input`).
+Открой «Подключи события формы сметы». В превью рассчитай стоимость по Enter, поменяй количество и проверь очистку результата. Сделай второй расчёт кнопкой. В калькуляторе из ресурсов урока тот же порядок событий работает для нескольких услуг.
 
 @@ 3
 

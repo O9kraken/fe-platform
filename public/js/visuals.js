@@ -662,15 +662,47 @@ VIZ.cache = {
   }
 };
 
+VIZ.fetch = {
+  title:"Путь ответа fetch",
+  lead:"Выбери исход запроса и пройди шаги. Схема моделирует ответ в браузере.",
+  render(el){
+    const scenarios = {
+      ok:["Сервер отвечает 200. Промис fetch выполняется с объектом Response.", "response.ok равно true. Читаем тело через await response.json().", "JSON содержит услуги. Интерфейс показывает форму расчёта."],
+      empty:["Сервер отвечает 200. Промис fetch выполняется.", "response.ok равно true. Тело успешно разбирается в пустой массив.", "Запрос успешен. Интерфейс показывает сообщение, что услуг пока нет."],
+      http:["Сервер отвечает 404. Промис fetch выполняется с объектом Response.", "response.ok равно false. Выбрасываем Error с кодом 404 до чтения тела.", "Обработчик ошибки показывает сообщение и кнопку повторного запроса."],
+      network:["Сетевое соединение не удалось. Промис fetch отклоняется.", "Объекта Response нет. Код сразу переходит в catch.", "Интерфейс сообщает об ошибке и предлагает повторить запрос."],
+    };
+    el.innerHTML = `<label class="vz-field">Ответ<select>
+      <option value="ok">200 с данными</option><option value="empty">200 и пустой массив</option>
+      <option value="http">HTTP 404</option><option value="network">Сбой сети</option>
+      </select></label>
+      <p class="vz-say" role="status"></p>
+      <div class="row"><button class="btn ghost sm" type="button" data-fetch-prev>← Назад</button><button class="btn sm" type="button" data-fetch-next>Дальше →</button></div>`;
+    const select = el.querySelector("select"), output = el.querySelector("[role=status]");
+    const back = el.querySelector("[data-fetch-prev]"), next = el.querySelector("[data-fetch-next]");
+    let step = 0;
+    function renderStep(){
+      const steps = ["fetch('/catalog.json') начинает запрос. Интерфейс показывает загрузку.", ...scenarios[select.value]];
+      output.textContent = `${step + 1} из ${steps.length}. ${steps[step]}`;
+      back.disabled = step === 0;
+      next.textContent = step === steps.length - 1 ? "Начать заново" : "Дальше →";
+    }
+    select.onchange = () => { step = 0; renderStep(); };
+    back.onclick = () => { step--; renderStep(); };
+    next.onclick = () => { step = (step + 1) % (scenarios[select.value].length + 1); renderStep(); };
+    renderStep();
+  }
+};
+
 /* Какие схемы показывать на каких уроках */
 const VIZ_FOR = {
   web:["url"], "be-linux":["url"], tools:["terminal","git"], polish:["git"],
   css1:["spec","box"], css2:["box","flex"], css3:["grid"],
-  js4:["arr"], js6:["loop"], node1:["loop"], career:["loop"], "be-career":["loop"], "fs-career":["loop"],
+  js4:["arr"], js6:["fetch","loop"], node1:["loop"], career:["loop"], "be-career":["loop"], "fs-career":["loop"],
   react1:["react"], react2:["react"], http:["http"], "fs-integration":["http"], express1:["mw"], express2:["http"], auth:["jwt","mw"], security:["mw"],
   sql2:["join"], sql3:["index"], "pg-node":["index"], cache:["cache"]
 };
-const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"},css2:{0:"box",3:"flex"},css3:{0:"grid",1:"grid"},js4:{2:"arr"}};
+const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"},css2:{0:"box",3:"flex"},css3:{0:"grid",1:"grid"},js4:{2:"arr"},js6:{1:"loop",2:"fetch"}};
 function mountViz(root){
   root.querySelectorAll("[data-viz]").forEach(box => {
     const v = VIZ[box.dataset.viz]; if(!v || box.dataset.ready) return;

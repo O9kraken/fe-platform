@@ -56,4 +56,8 @@ test("учебный мини-сайт отдаёт связанные стра�
     assert.equal(response.status, 200, script);
     assert.match(response.headers.get("content-type"), /javascript/);
   }
+  const catalog = await fetch(base + "catalog.json");
+  assert.equal(catalog.status, 200);
+  assert.match(catalog.headers.get("content-type"), /^application\/json/);
+  assert.equal((await catalog.json()).length, 3);
 });

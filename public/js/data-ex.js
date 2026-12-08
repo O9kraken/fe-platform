@@ -884,7 +884,7 @@ function mostExpensive(list) {
 }`}},
 
 /* ---------- Неделя 14 ---------- */
-{id:"w14e1",l:"js5",t:"Счётчик кликов",mode:"web",
+{id:"w14e1",l:"js5",t:"Счётчик кликов",mode:"web",topic:0,
  task:"Оживи счётчик:\n- «+» увеличивает число на 1\n- «−» уменьшает, но не ниже нуля\n- «Сброс» возвращает 0",
  files:{html:`<p>Счёт: <span id="count">0</span></p>
 <button id="minus">−</button>
@@ -970,7 +970,62 @@ form.addEventListener("submit", (event) => {
 });`}},
 
 /* ---------- Неделя 15 ---------- */
-{id:"w15e1",l:"js6",t:"Загрузка пользователя",mode:"js",
+{id:"js-quote-events",l:"js5",t:"Подключи события формы сметы",mode:"web",optional:true,topic:2,
+ task:"Добавь два обработчика к форме. При <code>submit</code> предотврати переход со страницы и вызови готовый <code>renderEstimate()</code>. При <code>input</code> очищай прежний итог. Форма должна работать и при нажатии Enter. Редактируй <code>script.js</code>.",
+ files:{html:`<form id="quote">
+  <label for="quantity">Количество услуг</label>
+  <input id="quantity" type="number" min="1" max="10" value="1" required>
+  <button type="submit">Рассчитать</button>
+</form>
+<output id="total" for="quantity"></output>`,css:"",js:`const form = document.querySelector("#quote");
+const quantity = document.querySelector("#quantity");
+const total = document.querySelector("#total");
+
+function renderEstimate() {
+  const amount = quantity.valueAsNumber;
+  total.textContent = "Итого: " + amount * 5000 + " ₽";
+}
+
+// Добавь обработчики submit и input.`},
+ hints:["Подписывайся на submit формы, а не только на клик кнопки. Так работают обе формы отправки, включая Enter.","Внутри submit вызови event.preventDefault(). При input присвой total.textContent пустую строку."],
+ tests:[["Submit отменяет обычную отправку и выводит сумму",`const form = $('#quote');
+          $('#quantity').value = '2';
+          const event = new Event('submit', { bubbles: true, cancelable: true });
+          form.dispatchEvent(event);
+          return event.defaultPrevented && $('#total').textContent.includes('10000');`],
+        ["Изменение поля очищает старый итог",`const input = $('#quantity');
+          $('#total').textContent = 'Предыдущий итог';
+          input.value = '3';
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          return $('#total').textContent.trim() === '';`],
+        ["Повторная отправка использует новое количество",`const form = $('#quote');
+          $('#quantity').value = '4';
+          form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+          return $('#total').textContent.includes('20000');`]],
+ sol:{html:`<form id="quote">
+  <label for="quantity">Количество услуг</label>
+  <input id="quantity" type="number" min="1" max="10" value="1" required>
+  <button type="submit">Рассчитать</button>
+</form>
+<output id="total" for="quantity"></output>`,css:"",js:`const form = document.querySelector("#quote");
+const quantity = document.querySelector("#quantity");
+const total = document.querySelector("#total");
+
+function renderEstimate() {
+  const amount = quantity.valueAsNumber;
+  total.textContent = "Итого: " + amount * 5000 + " ₽";
+}
+
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  renderEstimate();
+});
+
+form.addEventListener("input", () => {
+  total.textContent = "";
+});`}},
+
+{id:"w15e1",l:"js6",t:"Загрузка пользователя",mode:"js",topic:1,
  prelude:`const USERS = { 1: "Анна", 2: "Борис", 3: "Вика" };
 window.__calls = 0;
 function fakeApi(id) {
@@ -1003,6 +1058,39 @@ async function loadUserName(id) {
 }
 
 loadUserName(1).then(console.log);`}},
+
+{id:"js-quote-fetch",l:"js6",t:"Различи ответ сервера и сбой сети",mode:"js",optional:true,topic:2,
+ task:"Допиши <code>loadPrices(request, url)</code>. Вызови переданную функцию <code>request(url)</code> и дождись ответа. Если <code>response.ok</code> равно <code>false</code>, выброси <code>Error</code> с кодом <code>response.status</code> в сообщении до чтения тела. Если ответ успешный, верни разобранный JSON, включая пустой массив. Ошибка сети или разбора JSON должна дойти до вызывающего кода. Тесты подставляют учебный <code>request</code>, сеть не нужна.",
+ files:{js:`async function loadPrices(request, url) {
+  const response = await request(url);
+  return response.json();
+}`},
+ hints:["404 — это уже полученный HTTP-ответ. Код есть в response.status, а response.ok для него false.","Проверяй статус до response.json(). Сетевую ошибку можно передать дальше без catch в этой функции."],
+ tests:[["Успешный ответ читает JSON и использует нужный адрес",`const items = [{ id: 'website', unitPrice: 20000 }];
+          const request = async address => ({ ok: address === '/catalog.json', status: 200, json: async () => items });
+          return JSON.stringify(await loadPrices(request, '/catalog.json')) === JSON.stringify(items);`],
+        ["404 отклоняется до чтения тела",`let read = false;
+          const request = async () => ({ ok: false, status: 404, json: async () => { read = true; return []; } });
+          try { await loadPrices(request, '/missing.json'); }
+          catch (issue) { return !read && issue instanceof Error && issue.message.includes('404'); }
+          return false;`],
+        ["Сбой сети и неверный JSON остаются ошибками",`const invalid = [
+          async () => { throw new TypeError('Сеть недоступна'); },
+          async () => ({ ok: true, json: async () => { throw new SyntaxError('Некорректный JSON'); } }),
+        ];
+        for (const request of invalid) {
+          try { await loadPrices(request, '/catalog.json'); return false; }
+          catch (issue) { if (!(issue instanceof Error)) return false; }
+        }
+        return true;`],
+        ["Пустой каталог возвращается как успешный результат",`const request = async () => ({ ok: true, json: async () => [] });
+          const result = await loadPrices(request, '/catalog.json');
+          return Array.isArray(result) && result.length === 0;`]],
+ sol:{js:`async function loadPrices(request, url) {
+  const response = await request(url);
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return response.json();
+}`}},
 
 {id:"w15e2",l:"js6",t:"Параллельные запросы",mode:"js",
  prelude:`const USERS = { 1: "Анна", 2: "Борис", 3: "Вика" };

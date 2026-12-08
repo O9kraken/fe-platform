@@ -1,0 +1,5 @@
+[
+  { "id": "website", "name": "Одностраничный сайт", "unitPrice": 20000 },
+  { "id": "form", "name": "Страница обратной связи", "unitPrice": 5000 },
+  { "id": "review", "name": "Проверка портфолио", "unitPrice": 3000 }
+]

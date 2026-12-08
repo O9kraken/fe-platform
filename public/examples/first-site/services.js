@@ -1,39 +1,47 @@
-import { calculateEstimate, MAX_QUANTITY, readQuantity, services } from "./estimate.js?v=1";
+import { calculateEstimate, loadServiceCatalog, MAX_QUANTITY, readQuantity } from "./estimate.js?v=2";
 
 const form = document.querySelector("#estimate-form");
 const container = document.querySelector("#estimate-lines");
 const urgent = document.querySelector("#urgent");
 const error = document.querySelector("#estimate-error");
 const result = document.querySelector("#estimate-result");
+const status = document.querySelector("#catalog-status");
+const retry = document.querySelector("#catalog-retry");
+const catalogUrl = new URL("./catalog.json", import.meta.url);
 const formatRubles = new Intl.NumberFormat("ru-RU", {
   style: "currency",
   currency: "RUB",
   maximumFractionDigits: 0,
 });
 
-const inputs = services.map(({ id, name, unitPrice }) => {
-  const row = document.createElement("div");
-  row.className = "estimate-line";
+let inputs = [];
 
-  const label = document.createElement("label");
-  label.htmlFor = `quantity-${id}`;
-  label.textContent = `${name} (${formatRubles.format(unitPrice)} за единицу)`;
+function renderFields(services) {
+  container.replaceChildren();
+  inputs = services.map(({ id, name, unitPrice }) => {
+    const row = document.createElement("div");
+    row.className = "estimate-line";
 
-  const input = document.createElement("input");
-  input.id = label.htmlFor;
-  input.name = id;
-  input.type = "number";
-  input.min = "0";
-  input.max = String(MAX_QUANTITY);
-  input.step = "1";
-  input.value = "0";
-  input.setAttribute("aria-describedby", "quantity-guide");
+    const label = document.createElement("label");
+    label.htmlFor = `quantity-${id}`;
+    label.textContent = `${name} (${formatRubles.format(unitPrice)} за единицу)`;
 
-  row.append(label, input);
-  container.append(row);
-  return { input, name, unitPrice };
-});
-result.htmlFor.add(urgent.id, ...inputs.map(({ input }) => input.id));
+    const input = document.createElement("input");
+    input.id = label.htmlFor;
+    input.name = id;
+    input.type = "number";
+    input.min = "0";
+    input.max = String(MAX_QUANTITY);
+    input.step = "1";
+    input.value = "0";
+    input.setAttribute("aria-describedby", "quantity-guide");
+
+    row.append(label, input);
+    container.append(row);
+    return { input, name, unitPrice };
+  });
+  result.htmlFor.value = [urgent.id, ...inputs.map(({ input }) => input.id)].join(" ");
+}
 
 function clearFeedback() {
   error.textContent = "";
@@ -74,4 +82,31 @@ form.addEventListener("submit", event => {
   result.value = parts.join(" ");
 });
 
-form.hidden = false;
+async function loadPrices(fromRetry = false) {
+  retry.disabled = true;
+  status.textContent = "Загружаю цены…";
+  try {
+    const request = url => fetch(url, { cache: "no-cache", signal: AbortSignal.timeout(8000) });
+    const services = await loadServiceCatalog(request, catalogUrl);
+    if (services.length === 0) {
+      status.textContent = "В каталоге пока нет услуг.";
+      retry.hidden = false;
+      return;
+    }
+
+    renderFields(services);
+    form.hidden = false;
+    retry.hidden = true;
+    status.textContent = "Учебные цены загружены.";
+    if (fromRetry) status.focus();
+  } catch (issue) {
+    status.textContent = "Не удалось загрузить цены. Попробуй ещё раз.";
+    retry.hidden = false;
+    console.warn("Учебный каталог:", issue);
+  } finally {
+    retry.disabled = false;
+  }
+}
+
+retry.addEventListener("click", () => loadPrices(true));
+loadPrices();
