@@ -670,7 +670,7 @@ const VIZ_FOR = {
   react1:["react"], react2:["react"], http:["http"], "fs-integration":["http"], express1:["mw"], express2:["http"], auth:["jwt","mw"], security:["mw"],
   sql2:["join"], sql3:["index"], "pg-node":["index"], cache:["cache"]
 };
-const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"}};
+const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"},css2:{0:"box",3:"flex"},css3:{0:"grid",1:"grid"}};
 function mountViz(root){
   root.querySelectorAll("[data-viz]").forEach(box => {
     const v = VIZ[box.dataset.viz]; if(!v || box.dataset.ready) return;

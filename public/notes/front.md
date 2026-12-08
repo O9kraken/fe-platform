@@ -215,7 +215,7 @@ nav a:hover { text-decoration: underline; }
 ```css
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   gap: 16px;
 }
 ```
@@ -239,7 +239,7 @@ a:focus-visible { outline: 3px solid #1f4fd8; }
 
 ### Запомни
 - Flex — для ряда или колонки, Grid — для двумерной сетки.
-- Проверяй вёрстку в режиме устройства DevTools на ширине 360px.
+- Проверяй ширину 320px и широкий экран. Пройди ссылки и кнопки клавишей Tab и проверь, что рамка фокуса видна.
 
 @@ css4
 ### CSS-переменные

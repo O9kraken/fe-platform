@@ -42,7 +42,7 @@ test("учебный мини-сайт отдаёт связанные стра�
     const links = [...navigation.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
     assert.deepEqual(links.map(([, href]) => href), pages, page);
     assert.deepEqual(links.filter(([, , attrs]) => attrs.includes('aria-current="page"')).map(([, href]) => href), [page]);
-    assert.ok(html.includes('href="css/style.css"'));
+    assert.match(html, /href="css\/style\.css(?:\?v=\d+)?"/);
   }
   const css = await fetch(base + "css/style.css");
   assert.equal(css.status, 200);

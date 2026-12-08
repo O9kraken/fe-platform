@@ -325,7 +325,7 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 #promo .note { color: #2563eb; }`,js:""}},
 
 /* ---------- Неделя 7 ---------- */
-{id:"w7e1",l:"css2",t:"Шапка на Flexbox",mode:"web",
+{id:"w7e1",l:"css2",t:"Шапка на Flexbox",mode:"web",topic:3,
  task:"Свёрстай шапку: логотип слева, меню справа, всё выровнено по центру по вертикали. Пункты меню в ряд с промежутком от 8px.",
  files:{html:`<header class="header">
   <div class="logo">Студия</div>
@@ -407,7 +407,7 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 }`,js:""}},
 
 /* ---------- Неделя 8 ---------- */
-{id:"w8e1",l:"css3",t:"Резиновая галерея на Grid",mode:"web",
+{id:"w8e1",l:"css3",t:"Резиновая галерея на Grid",mode:"web",topic:0,
  task:"Сделай галерею, которая сама решает, сколько колонок поместится: каждая не уже 120px. Используй <code>repeat(auto-fit, minmax(...))</code> и промежуток от 8px. Поменяй ширину окна результата и посмотри, как перестраиваются колонки.",
  files:{html:`<div class="gallery">
   <div class="item">1</div><div class="item">2</div><div class="item">3</div>
@@ -447,7 +447,7 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
   gap: 12px;
 }`,js:""}},
 
-{id:"w8e2",l:"css3",t:"Меню по принципу mobile-first",mode:"web",
+{id:"w8e2",l:"css3",t:"Меню по принципу mobile-first",mode:"web",topic:3,
  task:"Сделай меню mobile-first:\n- по умолчанию <code>.menu</code> — flex-колонка (телефон)\n- в <code>@media (min-width: 600px)</code> — ряд\n- не используй <code>max-width</code> в медиазапросах",
  files:{html:`<nav class="menu">
   <a href="#">Главная</a>
@@ -477,6 +477,67 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
     gap: 24px;
   }
 }`,js:""}},
+
+{id:"css-service-grid",l:"css3",t:"Исправь сетку карточек на узком экране",mode:"web",optional:true,topic:1,
+ task:"Оформи три карточки услуг через Grid. В контейнере 280px нужна одна колонка, при 480px — две, при 720px — три. Оставь промежуток минимум 16px. Текст в карточках должен быть видимым и переноситься, включая длинный идентификатор. Проверка изменяет ширину именно контейнера. Редактируй <code>style.css</code>.",
+ files:{html:`<h1>Услуги учебной студии</h1>
+<div class="cards">
+  <article class="card"><h2>Учебная визитка</h2><p>Три страницы с общим меню.</p></article>
+  <article class="card"><h2>Форма обратной связи</h2><p>Подписи, подсказки и встроенная проверка полей.</p></article>
+  <article class="card"><h2>Проверка портфолио</h2><p>Код задачи: <code>PORTFOLIOREVIEWBEFOREPUBLICATION2026</code></p></article>
+</div>`,css:`.cards {
+  display: grid;
+  grid-template-columns: repeat(3, 240px);
+  gap: 16px;
+}
+.card { padding: 16px; border: 1px solid #6b7280; }
+.card h2, .card p { margin: 0; }`,js:""},
+ hints:["Размер колонок зависит от контейнера. Попробуй auto-fit и minmax с минимумом между 160 и 210px.","Добавь overflow-wrap: anywhere к карточке, чтобы длинный идентификатор переносился. Скрывающий overflow обрежет часть текста."],
+ tests:[["Сетка с промежутком от 16px",`const grid = $('.cards');
+          return css(grid, 'display') === 'grid' && ['rowGap', 'columnGap'].every(name => parseFloat(css(grid, name)) >= 16);`],
+        ["При 280, 480 и 720px получается 1, 2 и 3 колонки",`const grid = $('.cards');
+          const cards = $$('.cards > .card');
+          if (!grid || cards.length !== 3) return false;
+          const previous = grid.style.cssText;
+          try {
+            grid.style.setProperty('max-inline-size', 'none', 'important');
+            return [[280, 1], [480, 2], [720, 3]].every(([width, columns]) => {
+              grid.style.setProperty('inline-size', width + 'px', 'important');
+              const box = grid.getBoundingClientRect();
+              const items = cards.map(card => card.getBoundingClientRect());
+              const firstRow = items.filter(item => Math.abs(items[0].top - item.top) < 1);
+              return firstRow.length === columns && items.every(item => item.width > 0 && item.left >= box.left - 1 && item.right <= box.right + 1);
+            });
+          } finally {
+            grid.style.cssText = previous;
+          }`],
+        ["Длинный идентификатор полностью виден при 280px",`const grid = $('.cards');
+          const code = $('.card code');
+          const card = code?.closest('.card');
+          if (!grid || !code || !card) return false;
+          const previous = grid.style.cssText;
+          try {
+            grid.style.setProperty('inline-size', '280px', 'important');
+            grid.style.setProperty('max-inline-size', 'none', 'important');
+            const bounds = card.getBoundingClientRect();
+            const wrapped = [...code.getClientRects()];
+            return wrapped.length > 1 && wrapped.every(rect => rect.width > 0 && rect.left >= bounds.left && rect.right <= bounds.right)
+              && card.scrollWidth <= card.clientWidth + 1;
+          } finally {
+            grid.style.cssText = previous;
+          }`]],
+ sol:{html:`<h1>Услуги учебной студии</h1>
+<div class="cards">
+  <article class="card"><h2>Учебная визитка</h2><p>Три страницы с общим меню.</p></article>
+  <article class="card"><h2>Форма обратной связи</h2><p>Подписи, подсказки и встроенная проверка полей.</p></article>
+  <article class="card"><h2>Проверка портфолио</h2><p>Код задачи: <code>PORTFOLIOREVIEWBEFOREPUBLICATION2026</code></p></article>
+</div>`,css:`.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 16px;
+}
+.card { padding: 16px; border: 1px solid #6b7280; overflow-wrap: anywhere; }
+.card h2, .card p { margin: 0; }`,js:""}},
 
 /* ---------- Неделя 9 ---------- */
 {id:"w9e1",l:"css4",t:"Тема на CSS-переменных",mode:"web",
@@ -513,8 +574,8 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 
 .link { color: var(--accent); }`,js:""}},
 
-{id:"w9e2",l:"css4",t:"Плавный hover с уважением к настройкам",mode:"web",
- task:"Сделай кнопке плавный hover:\n- <code>transition</code> длительностью больше нуля\n- в <code>.btn:hover</code> — сдвиг через <code>transform</code>\n- в <code>@media (prefers-reduced-motion: reduce)</code> отключи переход",
+{id:"w9e2",l:"css4",t:"Плавный hover с уважением к настройкам",mode:"web",topic:1,
+ task:"Сделай кнопке плавный hover:\n- <code>transition</code> длительностью больше нуля\n- в <code>.btn:hover</code> — сдвиг через <code>transform</code>\n- в <code>@media (prefers-reduced-motion: reduce)</code> отключи переход и сдвиг при наведении. Оставь заметный фокус клавиатуры.",
  files:{html:`<button class="btn">Наведи на меня</button>
 `,css:`.btn {
   background: #1f4fd8;
@@ -525,9 +586,31 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 }
 `,js:""},
  hints:["transition: transform .2s ease;","translateY(-2px) поднимет кнопку на 2px."],
- tests:[["transition > 0","return parseFloat(css($('.btn'), 'transitionDuration')) > 0"],
-        [".btn:hover с transform","return [...$('#user-css').sheet.cssRules].some(r => r.selectorText && r.selectorText.includes('.btn:hover') && r.style.transform)"],
-        ["Есть prefers-reduced-motion","return [...$('#user-css').sheet.cssRules].some(r => r.media && /prefers-reduced-motion/.test(r.media.mediaText))"]],
+ tests:[["В обычном режиме есть плавный переход",`const reduce = [...$('#user-css').sheet.cssRules].find(rule => rule.media?.mediaText.includes('prefers-reduced-motion: reduce'));
+          const media = reduce?.media.mediaText;
+          try {
+            if (reduce) reduce.media.mediaText = 'not all';
+            return css($('.btn'), 'transitionDuration').split(',').some(time => parseFloat(time) > 0);
+          } finally {
+            if (reduce) reduce.media.mediaText = media;
+          }`],
+        [".btn:hover со сдвигом",`return [...$('#user-css').sheet.cssRules].some(rule => {
+          const selectors = rule.selectorText?.split(',').map(selector => selector.trim());
+          return selectors?.includes('.btn:hover') && rule.style.transform.toLowerCase().includes('translate');
+        });`],
+        ["Уменьшение движения отключает переход и сдвиг",`const reduce = [...$('#user-css').sheet.cssRules].find(rule => rule.media?.mediaText.includes('prefers-reduced-motion: reduce'));
+          if (!reduce) return false;
+          const media = reduce.media.mediaText;
+          try {
+            reduce.media.mediaText = 'all';
+            const stationary = [...reduce.cssRules].some(rule => {
+              const selectors = rule.selectorText?.split(',').map(selector => selector.trim());
+              return selectors?.includes('.btn:hover') && rule.style.transform === 'none';
+            });
+            return stationary && css($('.btn'), 'transitionDuration').split(',').every(time => parseFloat(time) === 0);
+          } finally {
+            reduce.media.mediaText = media;
+          }`]],
  sol:{html:`<button class="btn">Наведи на меня</button>`,css:`.btn {
   background: #1f4fd8;
   color: #fff;
@@ -544,6 +627,7 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 
 @media (prefers-reduced-motion: reduce) {
   .btn { transition: none; }
+  .btn:hover { transform: none; }
 }`,js:""}},
 
 /* ---------- Неделя 10 ---------- */

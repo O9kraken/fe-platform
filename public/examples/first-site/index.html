@@ -5,11 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Учебная визитка начинающего веб-разработчика: три страницы с общим меню и стилями.">
   <title>Визитка начинающего разработчика</title>
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=2">
 </head>
 <body>
   <a class="skip-link" href="#content">К содержанию</a>
-  <header>
+  <header class="site-header">
+    <span class="site-name">Учебная визитка</span>
     <nav aria-label="Главное меню">
       <a href="index.html" aria-current="page">Главная</a>
       <a href="services.html">Услуги</a>
@@ -19,7 +20,7 @@
   <main id="content" tabindex="-1">
     <h1>Визитка начинающего разработчика</h1>
     <p>Меня зовут Саша. Я изучаю веб-разработку и собираю первые учебные проекты.</p>
-    <p>На странице <a href="services.html">«Услуги»</a> показаны две карточки с одинаковыми отступами.</p>
+    <p>На странице <a href="services.html">«Услуги»</a> три карточки перестраиваются в зависимости от ширины экрана.</p>
   </main>
   <footer><a href="/app#course/html-css/html3">Вернуться к уроку ZERO/STACK</a></footer>
 </body>
