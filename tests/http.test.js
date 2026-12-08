@@ -43,8 +43,17 @@ test("учебный мини-сайт отдаёт связанные стра�
     assert.deepEqual(links.map(([, href]) => href), pages, page);
     assert.deepEqual(links.filter(([, , attrs]) => attrs.includes('aria-current="page"')).map(([, href]) => href), [page]);
     assert.match(html, /href="css\/style\.css(?:\?v=\d+)?"/);
+    if (page === "services.html") {
+      assert.match(html, /<script type="module" src="services\.js\?v=\d+"/);
+      assert.match(html, /<form id="estimate-form" novalidate hidden>/);
+    }
   }
   const css = await fetch(base + "css/style.css");
   assert.equal(css.status, 200);
   assert.match(css.headers.get("content-type"), /^text\/css/);
+  for (const script of ["services.js", "estimate.js"]) {
+    const response = await fetch(base + script);
+    assert.equal(response.status, 200, script);
+    assert.match(response.headers.get("content-type"), /javascript/);
+  }
 });

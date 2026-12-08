@@ -631,7 +631,7 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 }`,js:""}},
 
 /* ---------- Неделя 10 ---------- */
-{id:"w10e1",l:"js1",t:"Калькулятор заказа",mode:"js",
+{id:"w10e1",l:"js1",t:"Калькулятор заказа",mode:"js",topic:4,
  task:"Объяви переменные:\n- <code>price</code> — 1500, не меняется\n- <code>qty</code> — 3, может меняться (поэтому <code>let</code>)\n- <code>discount</code> — 0.1\n- <code>total</code> — итог: цена × количество со скидкой\n\nВыведи <code>total</code> в консоль.",
  files:{js:`// Калькулятор заказа
 
@@ -662,7 +662,7 @@ const city = "Казань";
  sol:{js:"const firstName = \"Аня\";\nconst city = \"Казань\";\n\nconst greeting = `Привет, ${firstName}! Город: ${city}.`;\nconsole.log(greeting);"}},
 
 /* ---------- Неделя 11 ---------- */
-{id:"w11e1",l:"js2",t:"Цена сайта по тарифу",mode:"js",
+{id:"w11e1",l:"js2",t:"Цена сайта по тарифу",mode:"js",topic:0,
  task:"Допиши функцию <code>getPrice(type, urgent)</code>:\n- визитка — 20 000, лендинг — 35 000, магазин — 90 000\n- если <code>urgent</code> равно true — цена ×1.5\n- неизвестный тип — вернуть <code>null</code>",
  files:{js:`function getPrice(type, urgent) {
   // твой код
@@ -688,6 +688,28 @@ console.log(getPrice("блог", false));    // null
   return urgent ? price * 1.5 : price;
 }`}},
 
+{id:"js-quote-quantity",l:"js2",t:"Проверь количество в смете",mode:"js",optional:true,topic:3,
+ task:"Допиши функцию <code>readQuantity(text)</code>. Она получает строку из числового поля. Если после удаления пробелов строка пуста, верни <code>null</code>. Преобразуй непустую строку в число. Разрешены целые количества от 0 до 10 включительно. Для дробных, отрицательных, слишком больших и нечисловых значений верни <code>null</code>.",
+ files:{js:`function readQuantity(text) {
+  return Number(text);
+}
+
+console.log(readQuantity(" 3 "));
+console.log(readQuantity(""));`},
+ hints:["Number('') возвращает 0. Сначала проверь text.trim(), потом преобразуй строку.","Number.isInteger(quantity) отсеивает дроби, NaN и Infinity. Ноль — разрешённое значение."],
+ tests:[["Принимает 0, 10 и число с пробелами по краям",`return readQuantity('0') === 0 && readQuantity('10') === 10 && readQuantity(' 3 ') === 3;`],
+        ["Пустое поле отличается от нуля",`return readQuantity('') === null && readQuantity('   ') === null;`],
+        ["Отклоняет значения вне диапазона, дроби и нечисловой ввод",`return ['-1', '11', '2.5', 'Infinity', 'три'].every(text => readQuantity(text) === null);`]],
+ sol:{js:`function readQuantity(text) {
+  if (text.trim() === "") return null;
+  const quantity = Number(text);
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > 10) return null;
+  return quantity;
+}
+
+console.log(readQuantity(" 3 "));
+console.log(readQuantity(""));`}},
+
 {id:"w11e2",l:"js2",t:"Вход по билету",mode:"js",
  task:"Функция <code>canEnter(age, hasTicket)</code> возвращает <code>true</code>, только если возраст от 18 лет <b>и</b> есть билет. Во всех остальных случаях — <code>false</code>. Возвращай именно логическое значение.",
  files:{js:`function canEnter(age, hasTicket) {
@@ -704,7 +726,7 @@ console.log(getPrice("блог", false));    // null
 }`}},
 
 /* ---------- Неделя 12 ---------- */
-{id:"w12e1",l:"js3",t:"Красивая цена",mode:"js",
+{id:"w12e1",l:"js3",t:"Красивая цена",mode:"js",topic:2,
  task:"Напиши <code>formatPrice(n)</code>: делит число на разряды обычным пробелом и добавляет знак рубля.\n- 1500 → <code>\"1 500 ₽\"</code>\n- 999 → <code>\"999 ₽\"</code>\n- 1234567 → <code>\"1 234 567 ₽\"</code>",
  files:{js:`function formatPrice(n) {
 
@@ -790,6 +812,36 @@ function search(list, q) {
 function total(list) {
   return list.reduce((sum, s) => sum + s.price, 0);
 }`}},
+
+{id:"js-quote-total",l:"js4",t:"Сложи строки сметы",mode:"js",optional:true,topic:2,
+ task:"Реализуй <code>calculateEstimate(lines, urgent)</code>. Каждый элемент <code>lines</code> имеет числовые поля <code>unitPrice</code> и <code>quantity</code>. Посчитай <code>subtotal</code> как сумму произведений. Если <code>urgent</code> равно <code>true</code>, добавь 25% и округли саму надбавку до целого рубля. Верни объект <code>{ subtotal, surcharge, total }</code>. Пустая смета даёт нули. Исходные данные должны остаться прежними.",
+ files:{js:`function calculateEstimate(lines, urgent) {
+  const subtotal = lines[0]?.unitPrice || 0;
+  return { subtotal, surcharge: 0, total: subtotal };
+}
+
+const lines = [{ unitPrice: 20000, quantity: 2 }, { unitPrice: 5000, quantity: 1 }];
+console.log(calculateEstimate(lines, true));`},
+ hints:["Стоимость каждой строки — unitPrice × quantity. Сложи значения через цикл или reduce с начальным 0.","Сначала вычисли надбавку через Math.round(subtotal * 0.25), затем прибавь её к subtotal."],
+ tests:[["Суммирует несколько строк с разными количествами",`const lines = Object.freeze([
+          Object.freeze({ unitPrice: 20000, quantity: 2 }),
+          Object.freeze({ unitPrice: 5000, quantity: 1 }),
+          Object.freeze({ unitPrice: 3000, quantity: 0 }),
+        ]);
+        const quote = calculateEstimate(lines, false);
+        return quote.subtotal === 45000 && quote.surcharge === 0 && quote.total === 45000;`],
+        ["Срочность добавляет округлённые 25%",`const quote = calculateEstimate([{ unitPrice: 101, quantity: 2 }], true);
+          return quote.subtotal === 202 && quote.surcharge === 51 && quote.total === 253;`],
+        ["Пустая смета даёт нули даже при срочности",`const quote = calculateEstimate([], true);
+          return quote.subtotal === 0 && quote.surcharge === 0 && quote.total === 0;`]],
+ sol:{js:`function calculateEstimate(lines, urgent) {
+  const subtotal = lines.reduce((sum, line) => sum + line.unitPrice * line.quantity, 0);
+  const surcharge = urgent ? Math.round(subtotal * 0.25) : 0;
+  return { subtotal, surcharge, total: subtotal + surcharge };
+}
+
+const lines = [{ unitPrice: 20000, quantity: 2 }, { unitPrice: 5000, quantity: 1 }];
+console.log(calculateEstimate(lines, true));`}},
 
 {id:"w13e2",l:"js4",t:"Группировка по категориям",mode:"js",
  task:"Напиши:\n- <code>groupNames(list)</code> → объект вида <code>{ \"сайты\": [\"Лендинг\", \"Магазин\"], ... }</code>\n- <code>mostExpensive(list)</code> → объект самой дорогой услуги",

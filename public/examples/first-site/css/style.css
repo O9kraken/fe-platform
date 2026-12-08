@@ -68,3 +68,31 @@ h1 { font-size: clamp(1.75rem, 1.4rem + 2vw, 2.5rem); }
 
 .card h2, .card p { margin: 0; }
 .card p { margin-top: 0.5rem; }
+
+.estimate {
+  margin-block-start: 2rem;
+  padding: clamp(0.75rem, 3vw, 1.25rem);
+  border: 1px solid #6b7280;
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.estimate h2 { margin: 0; }
+.estimate form:not([hidden]), .estimate-lines { display: grid; gap: 0.75rem; }
+.estimate fieldset { min-inline-size: 0; margin: 0; }
+.estimate fieldset p { margin: 0 0 0.75rem; }
+
+.estimate-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4rem;
+  gap: 0.5rem;
+  align-items: center;
+}
+.estimate-line label { overflow-wrap: anywhere; }
+
+.estimate input[type="number"] { width: 100%; box-sizing: border-box; }
+.estimate :is(input[type="number"], button) { min-height: 2.75rem; font: inherit; }
+.estimate input[aria-invalid="true"] { border: 2px solid #a12020; }
+.estimate button { padding: 0.25rem 0.75rem; color: #fff; background: var(--link); border: 0; border-radius: 0.3rem; cursor: pointer; }
+.estimate [role="alert"] { margin: 0; color: #a12020; }
+.estimate output { font-weight: 700; }

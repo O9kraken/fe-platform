@@ -3,9 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Учебные карточки для проверки CSS Grid, переноса текста и видимого фокуса.">
+  <meta name="description" content="Учебная визитка с адаптивными карточками и калькулятором стоимости услуг.">
   <title>Услуги · Учебная визитка</title>
-  <link rel="stylesheet" href="css/style.css?v=2">
+  <link rel="stylesheet" href="css/style.css?v=3">
+  <script type="module" src="services.js?v=1"></script>
 </head>
 <body>
   <a class="skip-link" href="#content">К содержанию</a>
@@ -33,6 +34,24 @@
         <p>Код задачи: <code>PORTFOLIOREVIEWBEFOREPUBLICATION2026</code></p>
       </article>
     </div>
+    <section class="estimate" aria-labelledby="estimate-title">
+      <h2 id="estimate-title">Учебная смета</h2>
+      <p>Цены условные. Расчёт выполняется в браузере.</p>
+      <noscript><p>Для интерактивного расчёта включи JavaScript.</p></noscript>
+      <form id="estimate-form" novalidate hidden>
+        <fieldset aria-describedby="quantity-guide">
+          <legend>Количество услуг</legend>
+          <p id="quantity-guide">Для каждой услуги укажи целое число от 0 до 10. Ноль исключает услугу из расчёта.</p>
+          <div class="estimate-lines" id="estimate-lines"></div>
+        </fieldset>
+        <label><input type="checkbox" id="urgent" name="urgent"> Срочно (+25%)</label>
+        <div><button type="submit">Рассчитать стоимость</button></div>
+        <div class="estimate-feedback">
+          <p id="estimate-error" role="alert"></p>
+          <output id="estimate-result"></output>
+        </div>
+      </form>
+    </section>
   </main>
   <footer><a href="/app#course/html-css/css3">К уроку по адаптивной вёрстке</a></footer>
 </body>
