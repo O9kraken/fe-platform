@@ -101,7 +101,7 @@ console.log(protocol, host, path, color);`}},
 </ol>`,css:"",js:""}},
 
 /* ---------- Неделя 4 ---------- */
-{id:"w4e1",l:"html2",t:"Семантический каркас",mode:"web",
+{id:"w4e1",l:"html2",t:"Семантический каркас",mode:"web",topic:0,
  task:"Перестрой страницу из безликих <code>div</code> на семантические теги: <code>header</code>, <code>nav</code>, <code>main</code>, <code>footer</code>. В меню должно быть минимум 3 ссылки.",
  files:{html:`<div class="top">
   <div class="logo">Студия</div>
@@ -113,9 +113,10 @@ console.log(protocol, host, path, color);`}},
 </div>
 <div class="content">
   <h1>Делаем сайты, которые продают</h1>
-  <p>Лендинги, интернет-магазины и корпоративные сайты.</p>
+  <div id="services"><h2>Услуги</h2><p>Лендинги и корпоративные сайты.</p></div>
+  <div id="works"><h2>Работы</h2><p>Учебная визитка и сайт мастерской.</p></div>
 </div>
-<div class="bottom">© 2026 Студия</div>
+<div class="bottom" id="contacts"><h2>Контакты</h2><p>© 2026 Студия</p></div>
 `,css:"",js:""},
  hints:["Шапка — header, меню внутри неё — nav.","Главное содержимое — main. Он на странице ровно один."],
  tests:[["Есть header","return !!$('header')"],
@@ -133,11 +134,12 @@ console.log(protocol, host, path, color);`}},
 </header>
 <main>
   <h1>Делаем сайты, которые продают</h1>
-  <p>Лендинги, интернет-магазины и корпоративные сайты.</p>
+  <section id="services"><h2>Услуги</h2><p>Лендинги и корпоративные сайты.</p></section>
+  <section id="works"><h2>Работы</h2><p>Учебная визитка и сайт мастерской.</p></section>
 </main>
-<footer>© 2026 Студия</footer>`,css:"",js:""}},
+<footer id="contacts"><h2>Контакты</h2><p>© 2026 Студия</p></footer>`,css:"",js:""}},
 
-{id:"w4e2",l:"html2",t:"Форма заявки",mode:"web",
+{id:"w4e2",l:"html2",t:"Форма заявки",mode:"web",topic:1,
  task:"Сделай форму заявки:\n- имя (обязательное поле)\n- email с типом <code>email</code>\n- телефон с типом <code>tel</code>\n- выбор услуги через <code>select</code> минимум из 2 вариантов\n- кнопка отправки\n\nУ каждого поля должна быть подпись <code>label</code>, связанная с полем.",
  files:{html:`<form>
   <!-- поля формы -->
@@ -169,6 +171,35 @@ console.log(protocol, host, path, color);`}},
 
   <button type="submit">Отправить заявку</button>
 </form>`,css:"form{display:grid;gap:6px;max-width:320px}",js:""}},
+
+{id:"html-contact-repair",l:"html2",t:"Почини поле электронной почты",mode:"web",optional:true,topic:3,
+ task:"Почини поле обратной связи. Свяжи видимую подпись «Электронная почта» с полем. Подключи постоянную подсказку к полю через <code>aria-describedby</code>. Поле с именем <code>email</code> должно быть обязательным и принимать адрес электронной почты. Нажми Tab и проверь, что до поля и кнопки можно дойти с клавиатуры.",
+ files:{html:`<h1>Связаться со мной</h1>
+<form method="dialog">
+  <label for="address">Электронная почта</label>
+  <input id="email" name="email" placeholder="me@example.com">
+  <p id="email-hint">Укажи адрес, по которому можно ответить.</p>
+  <button type="submit">Проверить поля</button>
+  <p role="status"></p>
+</form>`,css:"",js:`document.querySelector("form").addEventListener("submit", event => {
+  event.preventDefault();
+  document.querySelector('[role="status"]').textContent = "Поля заполнены. Учебная форма не отправляет данные.";
+});`},
+ hints:["Значение for должно совпадать с id поля. Другой вариант — поместить поле внутрь label.","В aria-describedby перечисляют id элементов с подсказками. Здесь достаточно email-hint.","Добавь type=\"email\" и required. Пустое значение и текст без @ должны блокировать отправку."],
+ tests:[["У поля есть связанная видимая подпись",`const e = $('input[name=email]'); return Boolean(e?.labels && Array.from(e.labels).some(label => label.textContent.includes('Электронная почта') && label.getClientRects().length && css(label,'visibility')==='visible'));`],
+        ["Подсказка связана с полем и остаётся видимой",String.raw`const e = $('input[name=email]'); const ids = (e?.getAttribute('aria-describedby') || '').trim().split(/\s+/); return ids.some(id => { const hint = document.getElementById(id); return hint && hint.textContent.includes('Укажи адрес, по которому можно ответить.') && hint.getClientRects().length && css(hint,'visibility')==='visible'; });`],
+        ["Пустое поле и неправильный адрес останавливают отправку",`const e = $('input[name=email]'); if(!e || e.type !== 'email' || !e.required || !e.form || e.form.noValidate || !e.willValidate) return false; const previous = e.value; try { e.value = ''; if(!e.validity.valueMissing) return false; e.value = 'incorrect'; if(!e.validity.typeMismatch) return false; e.value = 'student@example.com'; return e.validity.valid; } finally { e.value = previous; }`]],
+ sol:{html:`<h1>Связаться со мной</h1>
+<form method="dialog">
+  <label for="email">Электронная почта <span>(обязательно)</span></label>
+  <input id="email" name="email" type="email" required autocomplete="email" aria-describedby="email-hint">
+  <p id="email-hint">Укажи адрес, по которому можно ответить.</p>
+  <button type="submit">Проверить поля</button>
+  <p role="status"></p>
+</form>`,css:"",js:`document.querySelector("form").addEventListener("submit", event => {
+  event.preventDefault();
+  document.querySelector('[role="status"]').textContent = "Поля заполнены. Учебная форма не отправляет данные.";
+});`}},
 
 /* ---------- Неделя 5 ---------- */
 {id:"w5e1",l:"html3",t:"Мета-теги для поиска и соцсетей",mode:"web",
@@ -205,15 +236,16 @@ console.log(protocol, host, path, color);`}},
 </body>
 </html>`,css:"",js:""}},
 
-{id:"w5e2",l:"html3",t:"Навигация с текущей страницей",mode:"web",
+{id:"w5e2",l:"html3",t:"Навигация с текущей страницей",mode:"web",topic:0,
  task:"Сделай меню сайта из трёх страниц: главная, услуги, контакты.\n- ссылки относительные (index.html, services.html, contacts.html)\n- текущая страница отмечена атрибутом <code>aria-current=\"page\"</code> (ровно одна ссылка)\n- выдели текущую ссылку стилем через селектор <code>[aria-current=\"page\"]</code>",
  files:{html:`<nav>
   <!-- ссылки -->
 </nav>
-`,css:"",js:""},
+`,css:`/* Готовый стиль. Он сработает после добавления aria-current в HTML. */
+nav a[aria-current="page"] { font-weight: 700; }`,js:""},
  hints:["Относительная ссылка не начинается с https://.","Селектор по атрибуту: a[aria-current=\"page\"] { font-weight: 700; }"],
  tests:[["Три ссылки в nav","return $$('nav a').length >= 3"],
-        ["Ссылки относительные","return $$('nav a').every(a => { const h = a.getAttribute('href') || ''; return h && !/^https?:/.test(h); })"],
+        ["В меню есть пути к трём соседним файлам",String.raw`const paths = new Set($$('nav a[href]').map(a => a.getAttribute('href').trim().replace(/^\.\//,''))); return ['index.html','services.html','contacts.html'].every(path => paths.has(path));`],
         ["Ровно одна текущая","return $$('nav a[aria-current=\"page\"]').length === 1"],
         ["Текущая выделена стилем","const cur = $('nav a[aria-current=\"page\"]'), other = $$('nav a').find(a => a !== cur); ok(cur && other, 'Нужны ссылки'); const a = getComputedStyle(cur), b = getComputedStyle(other); return a.color !== b.color || a.fontWeight !== b.fontWeight || a.backgroundColor !== b.backgroundColor || a.textDecorationLine !== b.textDecorationLine"]],
  sol:{html:`<nav>
@@ -224,6 +256,31 @@ console.log(protocol, host, path, color);`}},
 a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 
 /* ---------- Неделя 6 ---------- */
+{id:"css-card-spacing",l:"css1",t:"Почини отступы карточек",mode:"web",optional:true,topic:3,
+ task:"У обеих карточек должно быть по 16px от текста до рамки со всех сторон. Сделай расстояние между рамками 24px. Карточки должны оставаться одна под другой и помещаться по ширине превью. Меняй вкладку <code>style.css</code>. Можно использовать внешние отступы или свойство <code>gap</code> у контейнера.",
+ files:{html:`<h1>Мои учебные проекты</h1>
+<div class="cards">
+  <article class="card"><h2>Визитка</h2><p>Моя первая страница на HTML.</p></article>
+  <article class="card"><h2>Форма связи</h2><p>Доступные подписи и проверка полей.</p></article>
+</div>`,css:`.cards { max-width: 32rem; }
+.card {
+  border: 1px solid #6b7280;
+  margin: 16px;
+}
+.card h2, .card p { margin: 0; }`,js:""},
+ hints:["Padding — пространство внутри рамки. Внешний отступ через margin не отодвигает текст от рамки.","Начни с padding: 16px. Между карточками можно задать margin-top у второй или grid с gap у контейнера."],
+ tests:[["У каждой карточки внутри по 16px",`const cards = $$('.card'); return cards.length===2 && cards.every(card => ['Top','Right','Bottom','Left'].every(side => Math.abs(parseFloat(css(card,'padding'+side))-16)<0.2));`],
+        ["Между рамками по вертикали 24px",`const [a,b] = $$('.card'); if(!a || !b) return false; return Math.abs(b.getBoundingClientRect().top-a.getBoundingClientRect().bottom-24)<0.2;`],
+        ["Обе карточки помещаются в превью",`const width = document.documentElement.clientWidth; const cards = $$('.card'); return cards.length===2 && cards.every(card => { const box = card.getBoundingClientRect(); return box.width>0 && box.height>0 && box.left>=0 && box.right<=width+0.2; });`]],
+ sol:{html:`<h1>Мои учебные проекты</h1>
+<div class="cards">
+  <article class="card"><h2>Визитка</h2><p>Моя первая страница на HTML.</p></article>
+  <article class="card"><h2>Форма связи</h2><p>Доступные подписи и проверка полей.</p></article>
+</div>`,css:`.cards { max-width: 32rem; }
+.card { border: 1px solid #6b7280; padding: 16px; }
+.card + .card { margin-top: 24px; }
+.card h2, .card p { margin: 0; }`,js:""}},
+
 {id:"w6e1",l:"css1",t:"Кнопка из ссылки",mode:"web",
  task:"Преврати ссылку в кнопку:\n- внутренние отступы слева и справа не меньше 12px\n- цвет фона\n- скругление углов от 4px\n- без подчёркивания\n- <code>display: inline-block</code>, чтобы работали вертикальные отступы",
  files:{html:`<a class="btn" href="#">Заказать сайт</a>
@@ -255,7 +312,7 @@ a[aria-current="page"] { font-weight: 700; color: #111; }`,js:""}},
 `,css:`#promo p { color: red; }
 
 `,js:""},
- hints:["Селектор .note слабее, чем #promo p. Посчитай веса: id = 100, класс = 10, тег = 1.","Нужен селектор с id и классом: он весит 110, а #promo p — 101."],
+ hints:["Сравни три числа по очереди: id, классы, теги. Селектор .note имеет (0, 1, 0), а #promo p — (1, 0, 1).","Попробуй селектор #promo .note с весом (1, 1, 0). При равном числе id решает число классов."],
  tests:[[".note синий","return css($('.note'), 'color') === 'rgb(37, 99, 235)'"],
         ["Обычный абзац остался красным","return css($('#promo p:not(.note)'), 'color') === 'rgb(255, 0, 0)'"],
         ["Без !important","return !/!\\s*important/i.test(src.css)"],

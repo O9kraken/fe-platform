@@ -286,6 +286,9 @@ th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
   .lab-body{grid-template-columns:minmax(0,1fr)}
   .pane{display:none;border-right:0}
   .lab[data-pane="task"] .pane-task,.lab[data-pane="code"] .pane-code,.lab[data-pane="out"] .pane-out{display:flex}
+  /* Keep the browser layout available to HTML and CSS tests while another panel is open. */
+  .lab[data-mode="web"] .lab-body{position:relative}
+  .lab[data-mode="web"]:not([data-pane="out"]) .pane-out{display:flex;position:absolute;inset:0;visibility:hidden;pointer-events:none}
 }
 
 /* CodeMirror theme */

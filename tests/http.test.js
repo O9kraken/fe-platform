@@ -22,3 +22,29 @@ test("лендинг, вход, защита документов и 404 дос�
   assert.equal(logout.status, 200);
   assert.match(logout.headers.get("set-cookie"), /^fe_session=;/);
 });
+
+test("учебный мини-сайт отдаёт связанные страницы и общий CSS", async t => {
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}/examples/first-site/`;
+  const pages = ["index.html", "services.html", "contacts.html"];
+  const titles = new Set();
+  for (const page of pages) {
+    const response = await fetch(base + page);
+    assert.equal(response.status, 200, page);
+    const html = await response.text();
+    const title = html.match(/<title>([^<]+)<\/title>/)?.[1];
+    assert.ok(title && !titles.has(title), page);
+    titles.add(title);
+    const navigation = html.match(/<nav\b[^>]*>([\s\S]+?)<\/nav>/)?.[1];
+    assert.ok(navigation, page);
+    const links = [...navigation.matchAll(/<a href="([^"]+)"([^>]*)>/g)];
+    assert.deepEqual(links.map(([, href]) => href), pages, page);
+    assert.deepEqual(links.filter(([, , attrs]) => attrs.includes('aria-current="page"')).map(([, href]) => href), [page]);
+    assert.ok(html.includes('href="css/style.css"'));
+  }
+  const css = await fetch(base + "css/style.css");
+  assert.equal(css.status, 200);
+  assert.match(css.headers.get("content-type"), /^text\/css/);
+});
