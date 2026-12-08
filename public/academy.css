@@ -36,6 +36,11 @@
 .academy-code-tools{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:6px;margin-bottom:4px}
 .academy-code-tools>span{margin-right:auto;align-self:center;color:var(--muted);font:500 12px var(--f-mono);text-transform:uppercase}
 .academy-code-tools button{min-height:36px}
+.vz-terminal-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px;margin-block:12px}
+.vz-terminal-form label{flex:1 1 155px;min-width:0}
+.vz-terminal-form :is(input,button){min-height:44px}
+.vz-terminal-output{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere;min-height:56px}
+.route .viz{scroll-margin-block-start:155px}
 
 @media(max-width:850px){.academy-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){

@@ -5,7 +5,7 @@ import test from "node:test";
 
 test("курс сохраняет идентификаторы, рабочие ссылки и форматы лаборатории", () => {
   const context = vm.createContext({});
-  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more", "interview-practice", "academy-data"];
+  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more", "interview-practice", "academy-data", "visuals"];
   for (const script of scripts) {
     const url = new URL(`../public/js/${script}.js`, import.meta.url);
     vm.runInContext(readFileSync(url, "utf8"), context, { filename: url.pathname });
@@ -46,4 +46,35 @@ test("курс сохраняет идентификаторы, рабочие �
   const beginner=ACADEMY_COURSES.find(course=>course.id==="web-start");
   assert.equal(academyProgress(beginner,state,counts,exercises).done,5);
   assert.ok(EX.some(exercise=>exercise.id==="web-first-page" && exercise.optional));
+  const { VIZ, VIZ_FOR, VIZ_TOPIC } = vm.runInContext("({ VIZ, VIZ_FOR, VIZ_TOPIC })", context);
+  for (const [lessonId, topics] of Object.entries(VIZ_TOPIC)) {
+    for (const [topic, visual] of Object.entries(topics)) {
+      assert.ok(LES[lessonId].learn[topic] && VIZ[visual] && VIZ_FOR[lessonId].includes(visual), `${lessonId}/${topic}`);
+    }
+  }
+  for (const exercise of EX.filter(item=>item.topic !== undefined)) {
+    assert.ok(LES[exercise.l].learn[exercise.topic], exercise.id);
+  }
+});
+
+test("учебный терминал различает текущую, соседнюю и вложенную папки", () => {
+  const source = readFileSync(new URL("../public/js/visuals.js", import.meta.url), "utf8");
+  const run = vm.runInNewContext(`${source}\nrunTrainingCommand`);
+  const project = {folder:"", folders:["week-01", "week-02"]};
+  assert.equal(run(project,"pwd"), "/web-learning");
+  assert.equal(run(project,"ls"), "week-01\nweek-02");
+  assert.match(run(project,"cd week-03"), /не найдена/);
+  assert.equal(project.folder, "");
+  run(project,"cd week-01");
+  assert.equal(run(project,"pwd"), "/web-learning/week-01");
+  assert.equal(run(project,"ls"), "notes.md");
+  run(project,"mkdir assets");
+  assert.match(run(project,"mkdir assets"), /уже есть/);
+  assert.equal(run(project,"ls"), "assets\nnotes.md");
+  assert.match(run(project,"cd ../week-02"), /одно имя папки/);
+  assert.match(run(project,"rm notes.md"), /Доступны pwd/);
+  run(project,"cd ..");
+  run(project,"cd ..");
+  assert.equal(run(project,"pwd"), "/web-learning");
+  assert.equal(run(project,"ls"), "week-01\nweek-02");
 });

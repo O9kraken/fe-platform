@@ -61,6 +61,92 @@ VIZ.url = {
   }
 };
 
+/* ---------- Учебный терминал ---------- */
+function runTrainingCommand(state, line){
+  const [command, argument, ...rest] = line.trim().split(/\s+/);
+  const path = `/web-learning${state.folder ? `/${state.folder}` : ""}`;
+  if(rest.length) return "Здесь можно указать одно имя папки за команду.";
+  if(command === "pwd" && !argument) return path;
+  if(command === "ls" && !argument){
+    const items = state.folders.filter(folder=>folder.slice(0,Math.max(0,folder.lastIndexOf("/"))) === state.folder);
+    const names = items.map(folder=>folder.split("/").at(-1));
+    if(state.folder === "week-01") names.push("notes.md");
+    return names.sort().join("\n") || "Папка пуста.";
+  }
+  if(command === "cd" && argument === ".."){
+    if(!state.folder) return "Ты уже в корне учебного проекта.";
+    state.folder = state.folder.split("/").slice(0,-1).join("/");
+    return "Папка открыта.";
+  }
+  if(command === "cd" || command === "mkdir"){
+    if(!/^[a-z0-9][a-z0-9-]*$/.test(argument || "")) return "Укажи одно имя папки латиницей, например week-01.";
+    const target = state.folder ? `${state.folder}/${argument}` : argument;
+    const exists = state.folders.includes(target);
+    if(command === "cd"){
+      if(!exists) return "Папка не найдена. Посмотри доступные имена через ls.";
+      state.folder = target;
+      return "Папка открыта.";
+    }
+    if(exists) return "Такая папка уже есть.";
+    state.folders.push(target);
+    return `Папка ${argument} создана.`;
+  }
+  return "Доступны pwd, ls, cd, cd .. и mkdir.";
+}
+
+VIZ.terminal = {
+  title:"Тренажёр терминала",
+  lead:"Ориентируйся в папке проекта и создай папку для ресурсов. Команды работают внутри тренажёра.",
+  render(el){
+    const goals = [
+      ["Узнай, в какой папке ты находишься.","pwd",""],
+      ["Посмотри, что есть в папке проекта.","ls",""],
+      ["Перейди в папку week-01.","cd week-01",""],
+      ["Создай папку assets внутри week-01.","mkdir assets","week-01"],
+      ["Посмотри, появилась ли папка assets рядом с notes.md.","ls","week-01"],
+      ["Вернись на уровень выше, в web-learning.","cd ..","week-01"],
+    ];
+    el.innerHTML = `<p class="vz-terminal-goal" role="status"></p>
+      <pre class="vz-terminal-output" aria-label="Результат команды" aria-live="polite"></pre>
+      <form class="vz-terminal-form">
+        <label class="vz-field">Команда<input name="command" spellcheck="false" autocomplete="off" autocapitalize="off" maxlength="80"></label>
+        <button class="btn sm" type="submit">Выполнить</button>
+      </form>
+      <div class="row"><button class="btn ghost sm" type="button" data-terminal-hint>Подсказка к шагу</button><button class="btn ghost sm" type="button" data-terminal-reset>Начать сначала</button><span class="hint" role="status" data-terminal-tip></span></div>`;
+    const form = el.querySelector("form"), field = form.elements.command;
+    const task = el.querySelector(".vz-terminal-goal"), output = el.querySelector("pre");
+    const hint = el.querySelector("[data-terminal-hint]"), tip = el.querySelector("[data-terminal-tip]");
+    let state, step;
+    const draw = () => {
+      task.textContent = goals[step] ? `${step+1} из ${goals.length}. ${goals[step][0]}` : "Все шаги выполнены. Можно продолжить экспериментировать с папками.";
+      hint.disabled = !goals[step];
+      tip.textContent = "";
+    };
+    const reset = () => {
+      state = {folder:"",folders:["week-01","week-02"]};
+      step = 0;
+      field.value = "";
+      output.textContent = "Текущая папка /web-learning";
+      draw();
+    };
+    form.onsubmit = event => {
+      event.preventDefault();
+      const line = field.value.trim().replace(/\s+/g," ");
+      if(!line) return;
+      const previousFolder = state.folder;
+      const reply = runTrainingCommand(state,line);
+      output.textContent = `$ ${line}\n${reply}`;
+      const goal = goals[step];
+      if(goal && line === goal[1] && previousFolder === goal[2]){step++; draw();}
+      field.value = "";
+      field.focus();
+    };
+    hint.onclick = () => {tip.textContent = goals[step][1];};
+    el.querySelector("[data-terminal-reset]").onclick = () => {reset(); field.focus();};
+    reset();
+  }
+};
+
 /* ---------- 2. Git ---------- */
 VIZ.git = {
   title:"Git: коммиты, ветки и слияние",
@@ -578,12 +664,13 @@ VIZ.cache = {
 
 /* Какие схемы показывать на каких уроках */
 const VIZ_FOR = {
-  web:["url"], "be-linux":["url"], tools:["git"], polish:["git"],
+  web:["url"], "be-linux":["url"], tools:["terminal","git"], polish:["git"],
   css1:["spec","box"], css2:["box","flex"], css3:["grid"],
   js4:["arr"], js6:["loop"], node1:["loop"], career:["loop"], "be-career":["loop"], "fs-career":["loop"],
   react1:["react"], react2:["react"], http:["http"], "fs-integration":["http"], express1:["mw"], express2:["http"], auth:["jwt","mw"], security:["mw"],
   sql2:["join"], sql3:["index"], "pg-node":["index"], cache:["cache"]
 };
+const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"}};
 function mountViz(root){
   root.querySelectorAll("[data-viz]").forEach(box => {
     const v = VIZ[box.dataset.viz]; if(!v || box.dataset.ready) return;

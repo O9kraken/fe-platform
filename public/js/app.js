@@ -441,11 +441,21 @@ __send("tests", res);
 }
 const scr = s => "<script>" + String(s).replace(/<\/script/gi, "<\\/script") + "<\/script>";
 
+function followPreviewFragment(event){
+  if(event.defaultPrevented || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  const link = event.target.closest?.('a[href^="#"]');
+  if(!link || link.hasAttribute("download") || link.target && link.target.toLowerCase() !== "_self") return;
+  event.preventDefault();
+  // Relative links in srcdoc inherit the address of the app, so give the fragment its own document URL.
+  location.href = "about:srcdoc" + link.getAttribute("href");
+}
+
 function buildDoc({mode, files, prelude, tests, delay, js, tok}){
   const PRE = scr(`window.__UL=__UL__;(${__labPre.toString()})(${JSON.stringify(tok)});`);
   const baseCss = "<style>html{color-scheme:light}body{font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;margin:16px;color:#16202a;background:#fff}</style>";
   const userCss = `<style id="user-css">${(files.css || "").replace(/<\/style/gi, "<\\/style")}</style>`;
   let head = PRE + baseCss + userCss, bodyStart = "", bodyEnd = "";
+  if(mode === "web") bodyEnd += scr(`addEventListener("click", ${followPreviewFragment.toString()});`);
   if(mode === "react"){
     bodyStart = '<div id="root"></div>';
     bodyEnd += `<script src="${CDN.react}"><\/script><script src="${CDN.reactDom}"><\/script>`;
@@ -779,7 +789,7 @@ function renderWeek(){
     <div class="chicken">${CHICK}<div><span class="lbl">Простыми словами</span><p>${esc(w.why)}</p></div></div>
   </div>
   ${notesSec(id)}
-  ${(VIZ_FOR[id] || []).length ? `<div class="sec" id="sec-viz"><h3><span class="n">00</span>Посмотри, как это работает</h3>${VIZ_FOR[id].map(v => `<div class="viz" data-viz="${v}"></div>`).join("")}</div>` : ""}
+  ${(VIZ_FOR[id] || []).length ? `<div class="sec" id="sec-viz"><h3><span class="n">00</span>Посмотри, как это работает</h3>${VIZ_FOR[id].map(v => `<div class="viz" id="viz-${v}" data-viz="${v}" tabindex="-1"></div>`).join("")}</div>` : ""}
   <div class="sec" id="sec-learn"><h3><span class="n">01</span>Что изучить</h3>
     <p class="sec-sub">Отмечай то, что можешь объяснить своими словами. Непонятный пункт — жми «Разобрать»: откроется подробный урок: живая ситуация, аналогия, пример, вопросы «Предскажи» и «Вспомни» и мини-задание. Сначала отвечай сам, потом открывай ответ.</p>
     <ul class="checks">${w.learn.map((l, i) => { const key = `l${i}`; return `<li class="topic" id="topic-${i}">
@@ -878,7 +888,7 @@ async function loadDeep(id){
   if(DEEP[id]) return DEEP[id];
   const out = {};
   try{
-    const r = await fetch(`/lessons/${id}.md`);
+    const r = await fetch(`/lessons/${id}.md`, {cache:"no-cache"});
     if(r.ok) (await r.text()).split(/^@@ (\d+)\s*$/m).forEach((chunk, i, arr) => { if(i % 2) out[+chunk] = (arr[i + 1] || "").trim(); });
   }catch(e){ console.warn("deep", e); }
   if(Object.keys(out).length) DEEP[id] = out;
@@ -900,7 +910,11 @@ async function toggleDeep(i, regen){
     const own = lessons[i];
     if(own){
       const extra = store[key] ? `<details class="deep-ai"><summary>Объяснение наставника</summary><div class="ai-text">${md(store[key])}</div></details>` : "";
-      box.innerHTML = `${deepHtml(own, w.id, i, w.learn[i], w.mod)}${extra}${tools}`;
+      const viz = VIZ_TOPIC[w.id]?.[i];
+      const linkedExercise = exOf(w.id).find(exercise=>exercise.topic === i);
+      const practice = [viz && `<button class="btn sm" data-sec="viz-${viz}">${esc(VIZ[viz].title)}</button>`,
+        linkedExercise && `<button class="btn sm" data-ex="${linkedExercise.id}">${esc(linkedExercise.t)}</button>`].filter(Boolean).join("");
+      box.innerHTML = `${deepHtml(own, w.id, i, w.learn[i], w.mod)}${practice ? `<div class="row deep-tools">${practice}</div>` : ""}${extra}${tools}`;
       return;
     }
     if(store[key]){ box.innerHTML = `<div class="ai-text">${md(store[key])}</div>${tools}`; return; }
@@ -1439,7 +1453,7 @@ document.addEventListener("click", e => {
   if(t.closest("#menuBtn") || t.closest("#moreBtn")){ openSide(); return; }
   if(t.closest("#scrim") || t.closest("#mapClose")){ closeSide(); closeMap(); return; }
   if(t.closest("#openMap")){ openMap(); return; }
-  const sc = t.closest("[data-sec]"); if(sc){ const el = document.getElementById(sc.dataset.sec); if(el) el.scrollIntoView({behavior:"smooth", block:"start"}); return; }
+  const sc = t.closest("[data-sec]"); if(sc){ const el = document.getElementById(sc.dataset.sec); if(el){ if(el.matches(".viz")) el.focus({preventScroll:true}); el.scrollIntoView({behavior:"smooth", block:"start"}); } return; }
   const pf = t.closest("[data-pf]"); if(pf){ pfilter = pf.dataset.pf; renderPractice(); return; }
   const nw = t.closest("[data-new]"); if(nw){ const it = newSnippet(nw.dataset.new); openSnippet(it.id); return; }
   const sn = t.closest("[data-snip]"); if(sn){ openSnippet(sn.dataset.snip); return; }
