@@ -95,3 +95,17 @@ test("учебный терминал различает текущую, сос�
   assert.equal(run(project,"pwd"), "/web-learning");
   assert.equal(run(project,"ls"), "week-01\nweek-02");
 });
+
+test("позиция чтения заносится отдельно для каждого урока", () => {
+  const source = readFileSync(new URL("../public/js/reader.js", import.meta.url), "utf8");
+  const settings = { places: {
+    js5: { anchor: "sec-practice", offset: 48, expanded: false },
+    js6: { anchor: "topic-2", offset: 24, expanded: true },
+    web: { anchor: "#third-party", offset: 5 },
+  } };
+  const read = vm.runInNewContext(`${source}\nreadingBookmark`, { Store: { get: () => settings } });
+  assert.equal(read("js5").anchor, "sec-practice");
+  assert.equal(read("js6").expanded, true);
+  assert.equal(read("web"), null);
+  assert.equal(read("html1"), null);
+});

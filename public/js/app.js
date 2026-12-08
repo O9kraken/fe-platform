@@ -788,6 +788,7 @@ function renderWeek(){
   </div>
   <div class="sec">
     <div class="chicken">${CHICK}<div><span class="lbl">Простыми словами</span><p>${esc(w.why)}</p></div></div>
+    ${typeof refreshReadingBookmark === "function" ? '<button class="btn sm ghost reader-resume" id="readerResume" type="button" hidden>Вернуться к месту чтения</button>' : ""}
   </div>
   ${notesSec(id)}
   ${(VIZ_FOR[id] || []).length ? `<div class="sec" id="sec-viz"><h3><span class="n">00</span>Посмотри, как это работает</h3>${VIZ_FOR[id].map(v => `<div class="viz" id="viz-${v}" data-viz="${v}" tabindex="-1"></div>`).join("")}</div>` : ""}
@@ -841,6 +842,7 @@ function renderWeek(){
   </div>`;
   mountViz($("#week"));
   renderWeekbar();
+  if(typeof refreshReadingBookmark === "function") refreshReadingBookmark(id);
 }
 function weekRing(p){ return `${ring(p.d / p.t, 76, 8)}<div><b>${p.d}/${p.t}</b><span>${p.d === p.t ? "готово" : "пунктов"}</span></div>`; }
 function updateWeekProgress(){
@@ -877,11 +879,18 @@ function renderWeekbar(){
 }
 function markActiveSec(){
   if(view !== "route") return;
+  const boundary = typeof readingBoundary === "function" ? readingBoundary() : 190;
   let cur = null;
-  $$("#week .sec[id]").forEach(el => { if(el.getBoundingClientRect().top < 190) cur = el.id; });
+  $$("#week .sec[id]").forEach(el => {
+    if(el.getClientRects().length && el.getBoundingClientRect().top <= boundary + 1) cur = el.id;
+  });
   $$("#weekbar .sc").forEach(b => b.classList.toggle("cur", b.dataset.sec === cur));
 }
-addEventListener("scroll", () => { if(view === "route") markActiveSec(); }, {passive:true});
+addEventListener("scroll", () => {
+  if(view !== "route") return;
+  markActiveSec();
+  if(typeof rememberReadingPosition === "function") rememberReadingPosition();
+}, {passive:true});
 
 /* ================= deep dive ================= */
 /* подробные уроки по каждому пункту лежат в /lessons/<id>.md: блоки «@@ номер пункта» */
@@ -1361,6 +1370,7 @@ function setView(v){
   document.title = `${title} — ZERO/STACK`;
   closeSide(); closeMap();
   Object.keys(VIEW_TITLES).forEach(id => $("#tab-" + id).hidden = id !== v);
+  if(typeof syncReaderMode === "function") syncReaderMode();
   rerender();
 }
 function showAcademyLocation(hash, focus = false){
@@ -1468,7 +1478,19 @@ document.addEventListener("click", e => {
   if(t.closest("#menuBtn") || t.closest("#moreBtn")){ openSide(); return; }
   if(t.closest("#scrim") || t.closest("#mapClose")){ closeSide(); closeMap(); return; }
   if(t.closest("#openMap")){ openMap(); return; }
-  const sc = t.closest("[data-sec]"); if(sc){ const el = document.getElementById(sc.dataset.sec); if(el){ if(el.matches(".viz")) el.focus({preventScroll:true}); el.scrollIntoView({behavior:"smooth", block:"start"}); } return; }
+  if(t.closest("#lessonFocus") && typeof toggleReaderMode === "function"){ toggleReaderMode(); return; }
+  if(t.closest("#readerResume")){ resumeReading(); return; }
+  const sc = t.closest("[data-sec]"); if(sc){
+    const el = document.getElementById(sc.dataset.sec);
+    if(el){
+      if(el.matches(".viz")) el.focus({preventScroll:true});
+      const behavior = matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+      if(view === "route" && typeof readingBoundary === "function" && el.closest("#week")){
+        window.scrollTo({top:window.scrollY + el.getBoundingClientRect().top - readingBoundary(), behavior});
+      } else el.scrollIntoView({behavior, block:"start"});
+    }
+    return;
+  }
   const pf = t.closest("[data-pf]"); if(pf){ pfilter = pf.dataset.pf; renderPractice(); return; }
   const nw = t.closest("[data-new]"); if(nw){ const it = newSnippet(nw.dataset.new); openSnippet(it.id); return; }
   const sn = t.closest("[data-snip]"); if(sn){ openSnippet(sn.dataset.snip); return; }

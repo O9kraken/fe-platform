@@ -49,6 +49,13 @@
 .project-portfolio input{width:100%;min-height:44px}
 .project-portfolio p{margin:0}
 .today-project{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;color:var(--accent);font-size:14px}
+.lesson-focus-toggle{min-height:40px;white-space:nowrap}
+.reader-resume{margin-top:12px;min-height:44px}
+body.lesson-focused .shell{grid-template-columns:minmax(0,1fr)}
+body.lesson-focused :is(.side,.bottombar,#menuBtn,#searchBtn,.top-mini){display:none!important}
+body.lesson-focused #tab-route{width:100%;max-width:980px;margin-inline:auto}
+body.lesson-focused :is(#sec-ask,#sec-journal,[data-sec="sec-ask"],[data-sec="sec-journal"]){display:none}
+body.lesson-focused .week .deep{max-width:74ch;margin-inline:auto}
 
 @media(max-width:850px){.academy-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){
@@ -59,4 +66,5 @@
   .academy-module li{align-items:flex-start}
   .academy-module li span{padding-block:8px}
   .project-filters{grid-template-columns:1fr}
+  body.lesson-focused .main{padding-bottom:32px}
 }
