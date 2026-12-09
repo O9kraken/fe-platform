@@ -40,6 +40,29 @@
 .vz-terminal-form label{flex:1 1 155px;min-width:0}
 .vz-terminal-form :is(input,button){min-height:44px}
 .vz-terminal-output{padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--fg);white-space:pre-wrap;overflow-wrap:anywhere;min-height:56px}
+.vz-dom-form,.vz-dom-event-controls{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.vz-dom-form .vz-field{flex:1 1 11rem}
+.vz-dom-form :is(input,select,button),.vz-dom-event-controls button{min-height:44px}
+.vz-dom-form :is(input,select){width:100%;margin:0}
+.vz-dom-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.vz-dom-panel{min-width:0;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.vz-dom-preview :is(h6,ul){margin:0;padding:8px}
+.vz-dom-preview h6{font-size:15px}
+.vz-dom-preview ul{padding-inline-start:24px}
+.vz-dom-preview li{padding:4px;overflow-wrap:anywhere}
+.vz-dom-preview [data-dom-match]{background:color-mix(in srgb,var(--accent) 15%,transparent);border-radius:4px}
+.vz-dom-preview [data-dom-selected]{outline:2px solid var(--accent);outline-offset:1px;border-radius:4px}
+.vz-dom-tree,.vz-dom-tree ul,.vz-dom-events{margin:0;padding:0;list-style:none}
+.vz-dom-tree ul{padding-inline-start:10px;margin-inline-start:6px;border-inline-start:1px solid var(--line)}
+.vz-dom-node{display:block;width:100%;min-height:44px;padding:4px 6px;border:1px solid transparent;border-radius:5px;background:none;color:var(--fg);font:13px/1.35 var(--f-mono);text-align:start;overflow-wrap:anywhere;cursor:pointer}
+.vz-dom-node[aria-pressed="true"]{border-color:var(--accent);color:var(--accent)}
+.vz-dom-node:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.vz-dom-events{display:flex;flex-wrap:wrap;gap:8px}
+.vz-dom-events .btn{min-height:44px}
+.vz-dom-service span{display:inline-block}
+.vz-dom-event-controls .ck{min-height:44px}
+.vz-dom-trace{margin:0;padding-inline-start:24px;font:13px/1.6 var(--f-mono);overflow-wrap:anywhere}
+@media(max-width:600px){.vz-dom-grid{grid-template-columns:1fr}}
 .route .viz{scroll-margin-block-start:155px}
 .project-filters{grid-template-columns:1.4fr repeat(2,minmax(0,1fr))}
 .project-step p{margin:8px 0 0}

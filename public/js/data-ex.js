@@ -1,5 +1,20 @@
 /* Практические задачи. mode: web (html/css/js), js, ts, react (jsx/css).
    tests: [название, тело async-функции]. Внутри доступны $, $$, css, ok, sleep, typeInto, src. */
+const DOM_SERVICE_PICKER = {
+  html:`<h1>Услуги студии</h1>
+<ul id="services">
+  <li><button type="button" class="select-service" aria-pressed="false"><span>Одностраничный сайт</span></button></li>
+  <li><button type="button" class="select-service" aria-pressed="false"><span>Форма обратной связи</span></button></li>
+  <li id="service-note">Выбери любые услуги из списка.</li>
+</ul>
+<p>Выбрано услуг: <output id="selected-count">0</output></p>
+<button id="add-service" type="button">Добавить услугу</button>
+<button id="outside-service" class="select-service" type="button" aria-pressed="false">Вне каталога</button>`,
+  css:`button { padding: .5rem; }
+li { margin-block: .4rem; }
+.select-service[aria-pressed="true"] { border: 2px solid darkgreen; background: honeydew; }`,
+};
+
 const EX = [
 /* ---------- Неделя 1 ---------- */
 {id:"web-first-page",l:"web",t:"Покажи первую страницу",mode:"web",optional:true,topic:0,
@@ -1009,6 +1024,59 @@ form.addEventListener("submit", (event) => {
   li.append(span, del);
   list.append(li);
   input.value = "";
+});`}},
+
+{id:"js-service-delegation",l:"js5",t:"Выбери услуги через делегирование",mode:"web",optional:true,topic:3,
+ task:"Добавь один обработчик <code>click</code> на список <code>#services</code>. Через <code>closest()</code> находи кнопку <code>.select-service</code> и переключай её <code>aria-pressed</code> между <code>true</code> и <code>false</code>. Показывай в <code>#selected-count</code> число выбранных услуг. Клик по тексту внутри кнопки и новые услуги должны работать. Кнопка вне каталога и пояснение в списке не меняют выбор.",
+ prelude:`document.querySelector("#add-service").addEventListener("click", () => {
+  const list = document.querySelector("#services");
+  const item = document.createElement("li");
+  const button = document.createElement("button");
+  const text = document.createElement("span");
+  button.type = "button";
+  button.className = "select-service";
+  button.setAttribute("aria-pressed", "false");
+  text.textContent = "Услуга " + (list.querySelectorAll("button").length + 1);
+  button.append(text);
+  item.append(button);
+  list.append(item);
+});`,
+ files:{...DOM_SERVICE_PICKER,js:`const services = document.querySelector("#services");
+const selectedCount = document.querySelector("#selected-count");
+
+// Подпишись на один клик списка и обновляй счётчик.`},
+ hints:["event.target может быть span внутри кнопки. Поднимись от него до .select-service через closest().", "Сравни aria-pressed со строкой 'true'. Чтобы обновить счётчик, найди все выбранные кнопки внутри списка."],
+ tests:[["В начале выбрано 0 услуг",`return $('#selected-count').textContent.trim() === '0' && $$('#services [aria-pressed="true"]').length === 0;`],
+        ["Клик по тексту включает и снимает выбор",`const label = $('#services .select-service span');
+          const button = label.closest('button');
+          label.click();
+          const chosen = button.getAttribute('aria-pressed') === 'true' && $('#selected-count').textContent.trim() === '1';
+          label.click();
+          return chosen && button.getAttribute('aria-pressed') === 'false' && $('#selected-count').textContent.trim() === '0';`],
+        ["Счётчик учитывает две услуги",`const buttons = $$('#services .select-service').slice(0, 2);
+          buttons.forEach(button => button.click());
+          const count = $('#selected-count').textContent.trim();
+          buttons.forEach(button => button.click());
+          return count === '2';`],
+        ["Другие элементы не меняют выбор",`const before = $('#selected-count').textContent;
+          $('#service-note').click();
+          $('#outside-service').click();
+          return $('#selected-count').textContent === before && $('#outside-service').getAttribute('aria-pressed') === 'false';`],
+        ["Услуга, добавленная позже, тоже работает",`const before = Number($('#selected-count').textContent);
+          $('#add-service').click();
+          const button = $$('#services .select-service').at(-1);
+          button.querySelector('span').click();
+          return button.getAttribute('aria-pressed') === 'true' && Number($('#selected-count').textContent) === before + 1;`]],
+ sol:{...DOM_SERVICE_PICKER,js:`const services = document.querySelector("#services");
+const selectedCount = document.querySelector("#selected-count");
+
+services.addEventListener("click", event => {
+  const button = event.target.closest(".select-service");
+  if (!button || !services.contains(button)) return;
+
+  const pressed = button.getAttribute("aria-pressed") === "true";
+  button.setAttribute("aria-pressed", String(!pressed));
+  selectedCount.textContent = services.querySelectorAll('.select-service[aria-pressed="true"]').length;
 });`}},
 
 /* ---------- Неделя 15 ---------- */

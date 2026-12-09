@@ -694,15 +694,201 @@ VIZ.fetch = {
   }
 };
 
+/* ---------- Дерево и события DOM ---------- */
+VIZ.dom = {
+  title:"Дерево DOM",
+  lead:"Найди элементы по селектору. Добавь услугу и посмотри, как изменятся страница и дерево.",
+  render(el){
+    el.innerHTML = `
+      <form class="vz-dom-form vz-dom-search">
+        <label class="vz-field">CSS-селектор<input name="selector" type="text" value=".service" required spellcheck="false"></label>
+        <label class="vz-field">Метод поиска<select name="method"><option>querySelectorAll</option><option>querySelector</option></select></label>
+        <button class="btn sm" type="submit">Найти</button>
+      </form>
+      <div class="vz-dom-grid">
+        <section class="vz-dom-panel"><h5>Страница</h5><div class="vz-dom-preview"><section class="catalog"><h6>Услуги</h6><ul class="services"></ul></section></div></section>
+        <section class="vz-dom-panel"><h5>Дерево элементов</h5><ul class="vz-dom-tree" aria-label="Дерево элементов каталога"></ul></section>
+      </div>
+      <p class="vz-say" role="status"></p>
+      <form class="vz-dom-form vz-dom-edit">
+        <label class="vz-field">Название услуги<input name="serviceName" type="text" maxlength="60" required></label>
+        <button class="btn sm" type="submit">Добавить</button>
+        <button class="btn ghost sm" type="button" data-action="rename">Переименовать выбранную</button>
+        <button class="btn ghost sm" type="button" data-action="remove">Удалить выбранную</button>
+      </form>`;
+    const preview = el.querySelector(".vz-dom-preview"), catalog = preview.querySelector(".catalog");
+    const list = catalog.querySelector(".services"), tree = el.querySelector(".vz-dom-tree");
+    const searchForm = el.querySelector(".vz-dom-search"), editForm = el.querySelector(".vz-dom-edit");
+    const name = editForm.elements.serviceName, status = el.querySelector(".vz-say");
+    const rename = editForm.querySelector('[data-action="rename"]'), remove = editForm.querySelector('[data-action="remove"]');
+    const buttons = new Map();
+    let selected = null, matches = [];
+
+    function appendService(text){
+      const item = document.createElement("li");
+      item.className = "service";
+      item.textContent = text;
+      list.append(item);
+      return item;
+    }
+    function updateSelection(){
+      for(const [node,button] of buttons){
+        node.toggleAttribute("data-dom-selected",node===selected);
+        node.toggleAttribute("data-dom-match",matches.includes(node));
+        button.setAttribute("aria-pressed",String(node===selected));
+      }
+      rename.disabled = remove.disabled = !selected?.matches("li.service");
+    }
+    function branch(node){
+      const row = document.createElement("li"), button = document.createElement("button");
+      const tag = node.className ? `${node.localName}.${node.className}` : node.localName;
+      button.type = "button";
+      button.className = "vz-dom-node";
+      button.textContent = `<${tag}>`;
+      if(!node.children.length && node.textContent.trim()) button.textContent += ` ${node.textContent}`;
+      button.addEventListener("click",()=>{
+        selected = node;
+        matches = [];
+        updateSelection();
+        status.textContent = `Выбран элемент <${tag}>.`;
+      });
+      buttons.set(node,button);
+      row.append(button);
+      if(node.children.length){
+        const children = document.createElement("ul");
+        children.append(...Array.from(node.children,branch));
+        row.append(children);
+      }
+      return row;
+    }
+    function drawTree(){
+      buttons.clear();
+      tree.replaceChildren(branch(catalog));
+      updateSelection();
+    }
+    function serviceName(){
+      const text = name.value.trim();
+      if(!text){ status.textContent = "Введи название услуги."; name.focus(); }
+      return text;
+    }
+
+    searchForm.addEventListener("submit",event=>{
+      event.preventDefault();
+      const selector = searchForm.elements.selector.value.trim();
+      const method = searchForm.elements.method.value;
+      try {
+        matches = method === "querySelector" ? [preview.querySelector(selector)].filter(Boolean) : [...preview.querySelectorAll(selector)];
+        selected = matches[0] || null;
+        status.textContent = matches.length ? `${method}: найдено элементов — ${matches.length}.` : `${method}: ${method === "querySelector" ? "null" : "пустой список"}.`;
+      } catch(error) {
+        if(error.name !== "SyntaxError") throw error;
+        matches = [];
+        selected = null;
+        status.textContent = "Селектор не разобран. Попробуй .service или ul > li.";
+      }
+      updateSelection();
+    });
+    editForm.addEventListener("submit",event=>{
+      event.preventDefault();
+      const text = serviceName();
+      if(!text) return;
+      selected = appendService(text);
+      matches = [];
+      drawTree();
+      name.value = "";
+      status.textContent = "createElement и append добавили узел в список и дерево.";
+    });
+    rename.addEventListener("click",()=>{
+      const text = serviceName();
+      if(!text) return;
+      selected.textContent = text;
+      matches = [];
+      drawTree();
+      name.value = "";
+      status.textContent = "textContent изменил текст выбранной услуги.";
+    });
+    remove.addEventListener("click",()=>{
+      const next = selected.nextElementSibling || selected.previousElementSibling || list;
+      selected.remove();
+      selected = next;
+      matches = [];
+      drawTree();
+      if(remove.disabled) name.focus();
+      status.textContent = "remove убрал узел со страницы и из дерева.";
+    });
+
+    selected = appendService("Одностраничный сайт");
+    appendService("Форма обратной связи");
+    drawTree();
+  }
+};
+
+VIZ.bubbling = {
+  title:"Всплытие события",
+  lead:"Нажми на название внутри кнопки, затем останови всплытие и сравни журнал.",
+  render(el){
+    el.innerHTML = `
+      <ul class="vz-dom-events" aria-label="Услуги"></ul>
+      <div class="vz-dom-event-controls">
+        <label class="ck"><input type="checkbox" class="vz-dom-stop"><span>Вызвать stopPropagation() в кнопке</span></label>
+        <button class="btn ghost sm vz-dom-add" type="button">Добавить кнопку</button>
+      </div>
+      <p class="vz-say" role="status"></p>
+      <ol class="vz-dom-trace" aria-label="Журнал события"></ol>`;
+    const list = el.querySelector(".vz-dom-events"), trace = el.querySelector(".vz-dom-trace");
+    const stop = el.querySelector(".vz-dom-stop"), status = el.querySelector(".vz-say");
+    const findButton = event=>event.target.closest?.(".vz-dom-service");
+    function log(event,label){
+      const entry = document.createElement("li");
+      const phase = ["", "перехват", "цель", "всплытие"][event.eventPhase];
+      entry.textContent = `${label} (${phase}) · target: ${event.target.localName} · currentTarget: ${event.currentTarget.localName}`;
+      trace.append(entry);
+    }
+    function addButton(text){
+      const item = document.createElement("li"), button = document.createElement("button"), label = document.createElement("span");
+      button.type = "button";
+      button.className = "btn ghost sm vz-dom-service";
+      label.textContent = text;
+      button.append(label);
+      item.append(button);
+      list.append(item);
+      button.addEventListener("click",event=>{
+        log(event,"Кнопка");
+        if(stop.checked){
+          event.stopPropagation();
+          status.textContent = "Кнопка остановила распространение. Обработчик списка при всплытии пропущен.";
+        }
+      });
+    }
+    list.addEventListener("click",event=>{
+      if(!findButton(event)) return;
+      trace.replaceChildren();
+      log(event,"Список");
+    },{capture:true});
+    list.addEventListener("click",event=>{
+      const button = findButton(event);
+      if(!button) return;
+      log(event,"Список");
+      status.textContent = `Делегированный обработчик нашёл кнопку «${button.textContent}».`;
+    });
+    addButton("Одностраничный сайт");
+    addButton("Форма обратной связи");
+    el.querySelector(".vz-dom-add").addEventListener("click",()=>{
+      addButton(`Услуга ${list.children.length + 1}`);
+      status.textContent = "Новая кнопка готова. Нажми на неё, чтобы проверить делегирование.";
+    });
+  }
+};
+
 /* Какие схемы показывать на каких уроках */
 const VIZ_FOR = {
   web:["url"], "be-linux":["url"], tools:["terminal","git"], polish:["git"],
   css1:["spec","box"], css2:["box","flex"], css3:["grid"],
-  js4:["arr"], js6:["fetch","loop"], node1:["loop"], career:["loop"], "be-career":["loop"], "fs-career":["loop"],
+  js4:["arr"], js5:["dom","bubbling"], js6:["fetch","loop"], node1:["loop"], career:["loop"], "be-career":["loop"], "fs-career":["loop"],
   react1:["react"], react2:["react"], http:["http"], "fs-integration":["http"], express1:["mw"], express2:["http"], auth:["jwt","mw"], security:["mw"],
   sql2:["join"], sql3:["index"], "pg-node":["index"], cache:["cache"]
 };
-const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"},css2:{0:"box",3:"flex"},css3:{0:"grid",1:"grid"},js4:{2:"arr"},js6:{1:"loop",2:"fetch"}};
+const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"},css2:{0:"box",3:"flex"},css3:{0:"grid",1:"grid"},js4:{2:"arr"},js5:{0:"dom",1:"dom",2:"bubbling",3:"bubbling"},js6:{1:"loop",2:"fetch"}};
 function mountViz(root){
   root.querySelectorAll("[data-viz]").forEach(box => {
     const v = VIZ[box.dataset.viz]; if(!v || box.dataset.ready) return;
