@@ -224,6 +224,7 @@ const CDN = {
   react: abs("/vendor/react/react.development.js"),
   reactDom: abs("/vendor/react-dom/react-dom.development.js")
 };
+const REACT_PREVIEW_GLOBALS = "Object.assign(window,{useState:React.useState,useEffect:React.useEffect,useContext:React.useContext,createContext:React.createContext,useReducer:React.useReducer,useRef:React.useRef,useMemo:React.useMemo,useCallback:React.useCallback,useId:React.useId,useLayoutEffect:React.useLayoutEffect,Fragment:React.Fragment});";
 let cmReady = null;
 function ensureCM(){
   if(!cmReady) cmReady = (async () => {
@@ -233,6 +234,7 @@ function ensureCM(){
     await loadScript(CDN.cm + "mode/jsx/jsx.js");
     await loadScript(CDN.cm + "mode/sql/sql.js");
     for(const a of ["edit/closebrackets","edit/matchbrackets","edit/closetag","comment/comment"]) await loadScript(CDN.cm + `addon/${a}.js`);
+    for(const a of ["show-hint","javascript-hint","css-hint","xml-hint","html-hint","sql-hint"]) await loadScript(CDN.cm + `addon/hint/${a}.js`);
     return true;
   })().catch(e => { console.warn(e); return false; });
   return cmReady;
@@ -459,7 +461,7 @@ function buildDoc({mode, files, prelude, tests, delay, js, tok}){
   if(mode === "react"){
     bodyStart = '<div id="root"></div>';
     bodyEnd += `<script src="${CDN.react}"><\/script><script src="${CDN.reactDom}"><\/script>`;
-    bodyEnd += scr("Object.assign(window,{useState:React.useState,useEffect:React.useEffect,useContext:React.useContext,createContext:React.createContext,useReducer:React.useReducer,useRef:React.useRef,useMemo:React.useMemo,useCallback:React.useCallback,useId:React.useId,useLayoutEffect:React.useLayoutEffect,Fragment:React.Fragment});");
+    bodyEnd += scr(REACT_PREVIEW_GLOBALS);
   }
   if(mode === "api") bodyEnd += scr(`(${__miniExpress.toString()})();`);
   if(prelude) bodyEnd += scr(prelude);
@@ -605,14 +607,14 @@ class CodeEditor{
       this.cm = CodeMirror(host, {
         theme:"lab", lineNumbers:true, lineWrapping:window.innerWidth <= 700, tabSize:2, indentUnit:2, autoCloseBrackets:true, matchBrackets:true, autoCloseTags:true,
         extraKeys:{
-          Tab: cm => cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("  "),
-          "Shift-Tab": cm => cm.indentSelection("subtract"),
-          "Ctrl-/":"toggleComment", "Cmd-/":"toggleComment",
+          Tab:false, "Shift-Tab":false, "Ctrl-M":handlers.toggleTab,
+          "Ctrl-/":"toggleComment", "Cmd-/":"toggleComment", "Ctrl-Space":"autocomplete",
           "Ctrl-Enter":run, "Cmd-Enter":run, "Shift-Ctrl-Enter":check, "Shift-Cmd-Enter":check
         }
       });
       order.forEach(n => { this.docs[n] = CodeMirror.Doc(files[n] || "", CM_MODE[n]); });
       this.cm.swapDoc(this.docs[this.cur]);
+      this.cm.getInputField().setAttribute("aria-label", "Редактор кода");
       this.cm.on("change", () => { this.vals[this.cur] = this.cm.getValue(); this.h.change(); });
       setTimeout(() => this.cm.refresh(), 30);
     } else {
@@ -620,16 +622,35 @@ class CodeEditor{
       ta.value = files[this.cur] || "";
       ta.addEventListener("input", () => { this.vals[this.cur] = ta.value; this.h.change(); });
       ta.addEventListener("keydown", e => {
-        if(e.key === "Tab"){ e.preventDefault(); const s = ta.selectionStart; ta.setRangeText("  ", s, ta.selectionEnd, "end"); this.vals[this.cur] = ta.value; this.h.change(); }
+        if(e.key === "Tab" && this.tabIndent && !e.shiftKey){ e.preventDefault(); const s = ta.selectionStart; ta.setRangeText("  ", s, ta.selectionEnd, "end"); this.vals[this.cur] = ta.value; this.h.change(); }
         if(e.key === "Enter" && (e.ctrlKey || e.metaKey)){ e.preventDefault(); e.shiftKey ? this.h.check() : this.h.run(); }
       });
       host.appendChild(ta); this.ta = ta;
     }
   }
-  show(n){ this.cur = n; if(this.cm){ this.cm.swapDoc(this.docs[n]); this.cm.focus(); } else { this.ta.value = this.vals[n] || ""; this.ta.focus(); } }
+  show(n, focus = true){ this.cur = n; if(this.cm){ this.cm.swapDoc(this.docs[n]); if(focus) this.cm.focus(); } else { this.ta.value = this.vals[n] || ""; if(focus) this.ta.focus(); } }
   get(){ return {...this.vals}; }
   set(files){ this.vals = {...files}; if(this.cm){ this.order.forEach(n => this.docs[n] = CodeMirror.Doc(files[n] || "", CM_MODE[n])); this.cm.swapDoc(this.docs[this.cur]); } else this.ta.value = files[this.cur] || ""; }
   refresh(){ this.cm && this.cm.refresh(); }
+  useTabForIndent(enabled){
+    this.tabIndent = enabled;
+    if(!this.cm) return;
+    this.cm.setOption("extraKeys", {...this.cm.getOption("extraKeys"),
+      Tab: enabled ? cm => cm.somethingSelected() ? cm.indentSelection("add") : cm.replaceSelection("  ") : false,
+      "Shift-Tab": enabled ? cm => cm.indentSelection("subtract") : false,
+    });
+  }
+  suggest(){ if(!this.cm?.showHint) return false; this.cm.focus(); this.cm.showHint({completeSingle:false}); return true; }
+  indent(){
+    if(!this.cm) return false;
+    const cm = this.cm;
+    const selection = cm.somethingSelected();
+    const from = selection ? cm.getCursor("from").line : 0;
+    const to = selection ? cm.getCursor("to").line : cm.lastLine();
+    cm.operation(() => { for(let line=from; line<=to; line++) cm.indentLine(line,"smart"); });
+    cm.focus();
+    return true;
+  }
   /* ввод с панели символов на телефоне: пары ставят курсор между скобками */
   key(k){
     const pair = /^(\{\}|\(\)|\[\]|<>|""|''|``)$/.test(k), txt = k === "tab" ? "  " : k;
@@ -1041,10 +1062,16 @@ const Lab = {cfg:null, editor:null, frame:null, logs:0, autoT:null, results:null
 async function openLab(cfg){
   Lab.cfg = cfg; Lab.results = null; Lab.hintsShown = 0; Lab.retFocus = document.activeElement;
   const lab = $("#lab");
+  lab.classList.remove("lab-code-only");
+  $("#labFocusCode").setAttribute("aria-pressed", "false");
+  $("#labTabIndent").setAttribute("aria-pressed", "false");
+  $("#labFullscreen").hidden = !document.fullscreenEnabled || !lab.requestFullscreen;
+  $("#labToolStatus").textContent = "";
   lab.hidden = false; lab.dataset.mode = cfg.mode; document.documentElement.classList.add("lab-open");
+  $("#app").inert = true;
   setPane(window.innerWidth <= 1100 && cfg.kind === "ex" ? "task" : "code");
   $("#labTitleBox").innerHTML = cfg.kind === "play"
-    ? `<label class="hint" for="labName">Название</label><input type="text" id="labName" value="${esc(cfg.name)}">`
+    ? `<label class="hint" id="labTitle" for="labName">Название проекта</label><input type="text" id="labName" value="${esc(cfg.name)}">`
     : `<b id="labTitle">${esc(cfg.title)}</b><small id="labSub">${esc(cfg.sub || "")}</small>`;
   $("#labCheck").hidden = !(cfg.tests && cfg.tests.length);
   $("#labScore").hidden = true;
@@ -1056,26 +1083,90 @@ async function openLab(cfg){
   $("#labReset").hidden = !cfg.starter;
   $("#outLabel").textContent = cfg.mode === "react" ? "Результат (React)" : "Результат";
   const order = MODE_FILES[cfg.mode];
-  $("#labFiles").innerHTML = order.map((f, i) => `<button role="tab" data-file="${f}" aria-selected="${i === 0}">${fileLabel(cfg.mode, f)}</button>`).join("");
+  $("#labFiles").innerHTML = order.map((f, i) => `<button type="button" role="tab" id="lab-file-${f}" data-file="${f}" aria-controls="labEditor" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}">${fileLabel(cfg.mode, f)}</button>`).join("");
+  $("#labEditor").setAttribute("aria-labelledby", `lab-file-${order[0]}`);
   renderTaskPane();
   clearConsole();
   $("#frameWrap").innerHTML = ""; Lab.frame = makeFrame($("#frameWrap"));
   $("#labEditor").innerHTML = '<p class="hint" style="padding:12px">Загружаю редактор…</p>';
+  $("#labClose").focus();
   await ensureCM();
   if(Lab.cfg !== cfg) return;
-  Lab.editor = new CodeEditor($("#labEditor"), cfg.files, order, {change:onCodeChange, run:labRun, check:labCheck});
+  Lab.editor = new CodeEditor($("#labEditor"), cfg.files, order, {change:onCodeChange, run:labRun, check:labCheck, toggleTab:toggleLabTab});
   $("#labSaved").textContent = "";
   labRun();
   if(cfg.mode === "react" || cfg.mode === "ts") ensureBabel().catch(() => {});
-  setTimeout(() => { const b = $("#labClose"); if(window.innerWidth <= 1100) b.focus(); else if(Lab.editor) Lab.editor.show(Lab.editor.cur); }, 60);
 }
 function closeLab(){
   const lab = $("#lab"); if(lab.hidden) return;
+  if(document.fullscreenElement === lab) document.exitFullscreen().catch(() => {});
   if(Lab.frame && Lab.frame.__tok) RUNS.delete(Lab.frame.__tok);
+  clearTimeout(Lab.autoT);
   lab.hidden = true; document.documentElement.classList.remove("lab-open"); lab.style.height = lab.style.top = lab.style.bottom = ""; lab.classList.remove("kb-open");
+  $("#app").inert = false;
   Lab.cfg = null; Lab.editor = null;
   rerender();
-  if(Lab.retFocus && document.contains(Lab.retFocus)) Lab.retFocus.focus();
+  const previous = Lab.retFocus;
+  if(previous?.isConnected){ previous.focus(); return; }
+  const attr = ["data-ex", "data-snip", "data-new", "data-ci"].find(name => previous?.hasAttribute(name));
+  if(attr) $(`[${attr}="${CSS.escape(previous.getAttribute(attr))}"]`)?.focus();
+}
+function toggleLabTab(){
+  if(!Lab.editor) return;
+  const toggle = $("#labTabIndent");
+  const enabled = toggle.getAttribute("aria-pressed") !== "true";
+  Lab.editor.useTabForIndent(enabled);
+  toggle.setAttribute("aria-pressed", String(enabled));
+  $("#labToolStatus").textContent = enabled ? "Tab ставит отступ. Ctrl + M вернёт переход по элементам." : "Tab переводит фокус к следующему элементу.";
+}
+function selectLabFile(tab, focusEditor){
+  $$("#labFiles button").forEach(button => {
+    button.tabIndex = button === tab ? 0 : -1;
+    button.setAttribute("aria-selected", String(button === tab));
+  });
+  $("#labEditor").setAttribute("aria-labelledby",tab.id);
+  Lab.editor.show(tab.dataset.file,focusEditor);
+}
+document.addEventListener("fullscreenchange", () => {
+  const button = $("#labFullscreen");
+  if(!button) return;
+  const enabled = document.fullscreenElement === $("#lab");
+  button.textContent = enabled ? "Выйти из полноэкранного режима" : "Во весь экран";
+  button.setAttribute("aria-pressed",String(enabled));
+  Lab.editor?.refresh();
+});
+async function exportLabProject(button){
+  const editor = Lab.editor, cfg = Lab.cfg;
+  if(!editor || !cfg) return;
+  const files = editor.get(), status = $("#labToolStatus");
+  button.disabled = true;
+  status.textContent = "Собираю архив…";
+  try{
+    const {labExportFiles,saveLabArchive} = await import("/js/lab-export.js");
+    const options = {schema:cfg.schema || STUDIO_SQL,reactGlobals:REACT_PREVIEW_GLOBALS};
+    let draft = false;
+    if(cfg.mode === "ts" || cfg.mode === "react"){
+      const result = await compile(cfg.mode,files);
+      draft = Boolean(result.error);
+      if(!draft) options.compiled = result.js;
+    }
+    if(cfg.mode === "react" && !draft){
+      try{
+        [options.react,options.reactDom,options.reactLicense,options.reactDomLicense] = await Promise.all([
+          "/vendor/react/react.production.min.js", "/vendor/react-dom/react-dom.production.min.js",
+          "/vendor/react/LICENSE", "/vendor/react-dom/LICENSE"
+        ].map(async url=>{
+          const response = await fetch(url);
+          if(!response.ok) throw new Error("Не загрузилась библиотека React для архива.");
+          return new Uint8Array(await response.arrayBuffer());
+        }));
+      }catch{ draft = true; }
+    }
+    await saveLabArchive(labExportFiles(cfg.mode,files,options),cfg.mode);
+    if(Lab.cfg === cfg) status.textContent = draft ? "Исходники сохранены без превью." : "Архив подготовлен.";
+  }catch(issue){
+    if(Lab.cfg === cfg) status.textContent = `Не удалось собрать архив. ${issue.message}`;
+  }finally{button.disabled = false;}
 }
 function setPane(p){ $("#lab").dataset.pane = p; $$(".lab-switch button").forEach(b => b.setAttribute("aria-pressed", b.dataset.pane === p)); if(p === "code" && Lab.editor) setTimeout(() => Lab.editor.refresh(), 20); }
 function onCodeChange(){
@@ -1090,6 +1181,18 @@ function clearConsole(){ Lab.logs = 0; $("#conList").innerHTML = ""; $("#conCoun
 function addLog(k, text){
   Lab.logs++;
   const li = document.createElement("li"); li.className = k; li.textContent = text;
+  if(k === "error"){
+    const hint = [
+      [/not defined/i, "Проверь имя и объявление переменной или функции."],
+      [/is not a function/i, "Проверь тип значения перед вызовом и имя метода."],
+      [/cannot (?:read|set) properties of (?:undefined|null)|is null/i, "Проверь, что объект или элемент существует до обращения к нему."],
+      [/unexpected token|unterminated|syntax error/i, "Проверь скобки и кавычки на указанной строке и чуть выше."],
+      [/no such (?:table|column)/i, "Открой схему базы и сверь имена таблиц и столбцов."],
+    ].find(([pattern]) => pattern.test(text));
+    if(hint){
+      const help = document.createElement("small"); help.className = "con-help"; help.textContent = hint[1]; li.append(help);
+    }
+  }
   const list = $("#conList"); list.appendChild(li); list.scrollTop = list.scrollHeight;
   $("#conCount").textContent = "(" + Lab.logs + ")";
   if(Lab.logs > 500) list.firstChild.remove();
@@ -1171,7 +1274,7 @@ function renderTaskPane(){
   const cfg = Lab.cfg; if(!cfg) return;
   const box = $("#labTask");
   if(cfg.kind === "play"){
-    const note = {react:"Хуки React доступны без import.", ts:"Типы удаляются при запуске, но не проверяются.", api:"Симуляция Express: express() доступен сразу. Запросы — из панели «Запрос» справа.", sql:"SQLite в браузере с базой студии: клиенты, проекты, платежи. База пересоздаётся при каждом запуске."}[cfg.mode] || "";
+    const note = {react:"Хуки React доступны без import. Для внешних пакетов используй локальный React-проект.", ts:"Babel удаляет типы при запуске. Для проверки типов используй tsc в локальном проекте.", api:"Симулятор Express обрабатывает запросы из панели «Запрос». Для Node.js, npm-пакетов, файлов и реального HTTP-порта нужен локальный проект.", sql:"SQLite в браузере с учебной схемой. База пересоздаётся при каждом запуске. Для возможностей PostgreSQL нужна отдельная база."}[cfg.mode] || "";
     box.innerHTML = `<div class="blk"><h4>Песочница · ${esc(MODE_LABEL[cfg.mode])}</h4><p class="hint">Пиши что угодно. Код сохраняется автоматически. ${note}</p>${cfg.mode === "sql" ? `<details class="prelude"><summary>Схема базы</summary><pre><code>${esc(STUDIO_SQL)}</code></pre></details>` : ""}</div>${mentorBlock()}`;
     return;
   }
@@ -1186,8 +1289,8 @@ function renderTaskPane(){
   box.innerHTML = `
     <div class="blk"><h4>Задание</h4><div class="task-text">${taskHtml(ex.task)}</div>
       ${ex.prelude ? `<details class="prelude"><summary>Код, который уже есть в песочнице</summary><pre><code>${esc(ex.prelude)}</code></pre></details>` : ""}
-      ${ex.mode === "sql" ? `<details class="prelude"><summary>Схема базы</summary><pre><code>${esc(ex.schema || STUDIO_SQL)}</code></pre></details><p class="hint">В песочнице SQLite: синтаксис запросов почти как в PostgreSQL. База создаётся заново при каждом запуске.</p>` : ""}
-      ${ex.mode === "api" ? `<p class="hint">Это симуляция Express в браузере: тот же код работает в настоящем Node.js. Запросы отправляй из панели «Запрос» справа.</p>` : ""}</div>
+      ${ex.mode === "sql" ? `<details class="prelude"><summary>Схема базы</summary><pre><code>${esc(ex.schema || STUDIO_SQL)}</code></pre></details><p class="hint">SQLite создаёт учебную базу заново при каждом запуске. Синтаксис, типы и функции PostgreSQL могут отличаться.</p>` : ""}
+      ${ex.mode === "api" ? `<p class="hint">Симулятор Express принимает запросы из панели «Запрос». Для использования npm-пакетов, файлов и HTTP-порта запусти проект в Node.js у себя.</p>` : ""}</div>
     <div class="blk"><h4>Тесты</h4><ul class="tests">${tests}</ul>
       <div class="row"><button class="btn sm" data-lab="check">Проверить</button>${st.passed ? '<span class="status pass">Зачтено</span>' : ""}</div></div>
     <div class="blk"><h4>Подсказки</h4>${hints ? `<ul class="hints">${hints}</ul>` : ""}
@@ -1504,11 +1607,36 @@ document.addEventListener("click", e => {
   const dl = t.closest("[data-del]"); if(dl){ const id = dl.dataset.del; if(delArm === id){ const s = snips(); s.items = s.items.filter(x => x.id !== id); Store.save("snips"); delArm = null; } else { delArm = id; setTimeout(() => { if(delArm === id){ delArm = null; if(view === "play") renderPlay(); } }, 4000); } renderPlay(); return; }
   /* lab */
   if(t.closest("#labClose")){ closeLab(); return; }
+  const labExport = t.closest("#labExport"); if(labExport){ exportLabProject(labExport); return; }
+  if(t.closest("#labSuggest")){
+    if(Lab.editor){ setPane("code"); if(!Lab.editor.suggest()) $("#labToolStatus").textContent="Автодополнение пока недоступно."; }
+    return;
+  }
+  if(t.closest("#labIndent")){
+    if(Lab.editor){ setPane("code"); $("#labToolStatus").textContent=Lab.editor.indent()?"Отступы выровнены.":"Форматирование пока недоступно."; }
+    return;
+  }
+  if(t.closest("#labTabIndent")){ toggleLabTab(); return; }
+  if(t.closest("#labFullscreen")){
+    const change = document.fullscreenElement ? document.exitFullscreen() : $("#lab").requestFullscreen();
+    change.catch(() => { $("#labToolStatus").textContent = "Полноэкранный режим недоступен в этом окне."; });
+    return;
+  }
+  const labFocus = t.closest("#labFocusCode"); if(labFocus){
+    const lab = $("#lab");
+    const enabled = !lab.classList.contains("lab-code-only");
+    if(enabled) lab.style.setProperty("--lab-hidden-preview-width", `${$(".pane-out",lab).getBoundingClientRect().width}px`);
+    lab.classList.toggle("lab-code-only",enabled);
+    labFocus.setAttribute("aria-pressed",String(enabled));
+    if(enabled) setPane("code");
+    Lab.editor?.refresh();
+    return;
+  }
   if(t.closest("#labRun")){ labRun(); if(window.innerWidth <= 1100) setPane("out"); return; }
   if(t.closest("#labCheck")){ labCheck(); return; }
   if(t.closest("#conClear")){ clearConsole(); return; }
   const sw = t.closest(".lab-switch button"); if(sw){ setPane(sw.dataset.pane); return; }
-  const fb = t.closest("[data-file]"); if(fb && Lab.editor){ $$("#labFiles button").forEach(b => b.setAttribute("aria-selected", b === fb)); Lab.editor.show(fb.dataset.file); return; }
+  const fb = t.closest("[data-file]"); if(fb && Lab.editor){ selectLabFile(fb,true); return; }
   const la = t.closest("[data-lab]"); if(la){
     const k = la.dataset.lab;
     if(k === "check") labCheck();
@@ -1529,12 +1657,27 @@ document.addEventListener("change", e => {
   if(k){ S.c[k] = e.target.checked; if(e.target.checked && !k.startsWith("r_")) award("c:" + k, 5); saveCourse(); if(view === "route"){ renderRail(); updateWeekProgress(); } }
 });
 document.addEventListener("input", e => {
+  if(e.target.id === "labBalance"){
+    const width = Number(e.target.value);
+    $("#lab").style.setProperty("--lab-code-share",`${width}fr`);
+    $("#lab").style.setProperty("--lab-preview-share",`${100 - width}fr`);
+    Lab.editor?.refresh();
+  }
   if(e.target.dataset && e.target.dataset.j){ const lid = studySelection().w.id; (S.j[lid] = S.j[lid] || {})[e.target.dataset.j] = e.target.value; if(e.target.value.trim()) award("j:" + lid, 10); saveCourse(); }
   if(e.target.id === "reqMethod"){ $("#reqBody").hidden = !["POST","PUT","PATCH"].includes(e.target.value); }
   if(e.target.id === "labName" && Lab.cfg){ const it = snips().items.find(x => x.id === Lab.cfg.id); if(it){ it.name = e.target.value || "Без названия"; Store.save("snips"); } }
 });
 document.addEventListener("submit", e => { if(e.target.id === "reqForm"){ e.preventDefault(); sendRequest(); } });
 document.addEventListener("keydown", e => {
+  if(e.defaultPrevented) return;
+  if(Lab.editor && e.ctrlKey && e.code === "KeyM" && e.target.closest("#lab")){ e.preventDefault(); toggleLabTab(); return; }
+  const file = e.target.closest?.("#labFiles [data-file]");
+  if(Lab.editor && file && ["ArrowLeft","ArrowRight","Home","End"].includes(e.key)){
+    e.preventDefault();
+    const files = $$("#labFiles [data-file]"), index = files.indexOf(file);
+    const next = e.key === "Home" ? files[0] : e.key === "End" ? files.at(-1) : files[(index + (e.key === "ArrowLeft" ? -1 : 1) + files.length) % files.length];
+    selectLabFile(next,false); next.focus(); return;
+  }
   if(e.target.id === "askIn" && e.key === "Enter" && (e.metaKey || e.ctrlKey)){ e.preventDefault(); ask(e.target.value); }
   if(e.target.id === "labQ" && e.key === "Enter" && (e.metaKey || e.ctrlKey)){ e.preventDefault(); labMentor("ask"); }
   if(e.key === "Escape" && !$("#lab").hidden){ closeLab(); }
@@ -1576,7 +1719,7 @@ addEventListener("hashchange", () => {
   }
   else if(!h && (view === "courses" || view === "projects" || independentLesson)){ independentLesson=null; setView("today"); }
 });
-(async () => {
+document.addEventListener("DOMContentLoaded", async () => {
   try{ const me = await api("GET", "/api/me"); await startApp(me); }
   catch(e){ showAuth(); }
-})();
+}, {once:true});

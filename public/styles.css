@@ -239,7 +239,18 @@ th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
 .lab-switch{display:none;gap:4px;padding:8px max(16px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--surface)}
 .lab-switch button{flex:1;background:none;border:1px solid var(--line);border-radius:8px;padding:6px;font-size:14px;cursor:pointer}
 .lab-switch button[aria-pressed="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
-.lab-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,340px) minmax(0,1.1fr) minmax(0,1fr)}
+.lab-body{flex:1;min-height:0;display:grid;grid-template-columns:minmax(260px,340px) minmax(0,var(--lab-code-share,1.1fr)) minmax(0,var(--lab-preview-share,1fr))}
+.lab-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.lab-tools .btn.sm{min-height:38px}
+.lab-balance{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--muted)}
+.lab-balance input{width:7rem;accent-color:var(--accent)}
+.lab-code-only .lab-balance{display:none}
+@media(min-width:1101px){
+  .lab-code-only .lab-body{grid-template-columns:minmax(0,1fr);position:relative}
+  .lab-code-only .pane-task{display:none}
+  .lab-code-only .pane-out{position:absolute;inset:0 0 0 auto;width:var(--lab-hidden-preview-width);visibility:hidden;pointer-events:none}
+}
+.CodeMirror-hints{z-index:90}
 .pane{display:flex;flex-direction:column;min-height:0;min-width:0;border-right:1px solid var(--line)}
 .pane:last-child{border-right:0}
 .pane-task{overflow:auto;padding:16px;gap:14px;background:var(--surface)}
@@ -278,11 +289,14 @@ th{font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--mute
 .con-list{flex:1;overflow:auto;margin:0;padding:6px 0;list-style:none;font:13px/1.5 var(--f-mono);color:var(--code-fg)}
 .con-list li{padding:3px 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 50%,transparent);white-space:pre-wrap;word-break:break-word}
 .con-list li.error{color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,transparent)}
+.con-help{display:block;color:var(--fg);font:13px/1.5 var(--f-body);margin-top:4px}
 .con-list li.warn{color:var(--warn)}
 .con-list li.info{color:var(--muted)}
 .con-list li.sys{color:var(--muted);font-style:italic}
 @media (max-width:1100px){
   .lab-switch{display:flex}
+  .lab-tools .btn.sm{min-height:44px}
+  .lab-tools .lab-compact{display:none}
   .lab-body{grid-template-columns:minmax(0,1fr)}
   .pane{display:none;border-right:0}
   .lab[data-pane="task"] .pane-task,.lab[data-pane="code"] .pane-code,.lab[data-pane="out"] .pane-out{display:flex}

@@ -23,6 +23,7 @@
     "codemirror": "^5.65.16",
     "cookie-parser": "^1.4.7",
     "express": "^4.22.3",
+    "fflate": "^0.8.2",
     "jsonwebtoken": "^9.0.3",
     "pg": "^8.23.1",
     "quickjs-emscripten": "0.32.0",

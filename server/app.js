@@ -189,11 +189,15 @@ app.get("/api/admin/users/:id/docs/:name", requireUser, requireAdmin, wrap(async
 
 /* ---------- статика ---------- */
 const vendor = (url, dir) => app.use(url, express.static(path.join(ROOT, "node_modules", dir), { maxAge: "30d", immutable: true }));
+for (const name of ["react", "react-dom"]) {
+  app.get(`/vendor/${name}/LICENSE`, (req, res) => res.sendFile(path.join(ROOT, "node_modules", name, "LICENSE")));
+}
 vendor("/vendor/codemirror", "codemirror");
 vendor("/vendor/babel", "@babel/standalone");
 vendor("/vendor/react", "react/umd");
 vendor("/vendor/react-dom", "react-dom/umd");
 vendor("/vendor/sqljs", "sql.js/dist");
+vendor("/vendor/fflate", "fflate/esm");
 app.use(express.static(path.join(ROOT, "public"), {
   extensions: ["html"],
   maxAge: "5m",
