@@ -55,7 +55,7 @@ test("курс сохраняет идентификаторы, рабочие �
   for (const exercise of EX.filter(item=>item.topic !== undefined)) {
     assert.ok(LES[exercise.l].learn[exercise.topic], exercise.id);
   }
-  for (const id of ["html-contact-repair", "css-card-spacing", "w5e2", "css-service-grid", "w9e2", "js-quote-quantity", "js-quote-total", "js-quote-events", "js-quote-fetch", "workshop-service-filter"]) {
+  for (const id of ["html-contact-repair", "css-card-spacing", "w5e2", "css-service-grid", "w9e2", "js-quote-quantity", "js-quote-total", "js-quote-events", "js-quote-fetch", "workshop-service-filter", "ts-catalog-price", "react-estimate-state"]) {
     const exercise = EX.find(item => item.id === id);
     assert.ok(exercise?.sol && exercise.tests.length);
     for (const [, body] of exercise.tests) assert.doesNotThrow(() => new vm.Script(`(async () => {\n${body}\n})`), id);

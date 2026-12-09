@@ -1199,6 +1199,7 @@ function addLog(k, text){
 }
 function labRun(withTests){
   const cfg = Lab.cfg; if(!cfg || !Lab.editor) return;
+  clearTimeout(Lab.autoT);
   clearConsole();
   const files = Lab.editor.get();
   Lab.lastErrors = [];

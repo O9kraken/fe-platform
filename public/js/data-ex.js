@@ -1228,6 +1228,22 @@ console.log(toggle([{ id: 1, title: "Сверстать шапку", done: false
 }`}},
 
 /* ---------- Неделя 18 ---------- */
+{id:"ts-catalog-price",l:"ts",t:"Проверь цену из JSON",mode:"ts",optional:true,topic:5,
+ task:"Допиши <code>readUnitPrice(value: unknown): number | null</code>. Прими целое неотрицательное и безопасное число. Для строки, дроби, отрицательного числа, <code>null</code> или числа больше <code>Number.MAX_SAFE_INTEGER</code> верни <code>null</code>. Нулевая цена допустима.",
+ files:{ts:`function readUnitPrice(value: unknown): number | null {
+  return null;
+}
+`},
+ hints:["Сначала проверь typeof value === 'number'. Внутри этой ветки TypeScript знает, что value — число.","Number.isSafeInteger проверяет и целочисленность, и диапазон точного представления. Понадобится отдельная проверка знака."],
+ tests:[["Числовая цена сохраняется","return readUnitPrice(20000) === 20000"],
+        ["Нулевая цена допустима","return readUnitPrice(0) === 0"],
+        ["Внешние строки и пустые значения отклоняются","return ['20000', '', null, undefined, {}, true].every(value => readUnitPrice(value) === null)"],
+        ["Знак, дробь и размер числа проверены","return [-1, 150.25, Infinity, Number.MAX_SAFE_INTEGER + 1].every(value => readUnitPrice(value) === null)"]],
+ sol:{ts:`function readUnitPrice(value: unknown): number | null {
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 0) return null;
+  return value;
+}`}},
+
 {id:"w18e1",l:"react1",t:"Карточки из массива",mode:"react",
  task:"Допиши компонент <code>Card</code>: он возвращает <code>&lt;article className=\"card\"&gt;</code> с названием и ценой из props. В <code>App</code> выведи карточки через <code>services.map</code> с атрибутом <code>key</code>.",
  files:{jsx:`const services = [
@@ -1330,6 +1346,44 @@ function App() {
 ReactDOM.createRoot(document.getElementById("root")).render(<App />);`,css:`.panel { border: 1px solid #ccc; border-radius: 8px; padding: 12px; margin-bottom: 12px; }`}},
 
 /* ---------- Неделя 19 ---------- */
+{id:"react-estimate-state",l:"react2",t:"Пересчитай смету при смене состояния",mode:"react",optional:true,topic:3,
+ task:"Подключи кнопку <code>#add-site</code> к состоянию количества и управляй флажком <code>#urgent</code> через <code>checked</code> и <code>onChange</code>. Функция <code>calculateSiteTotal(quantity, urgent)</code> уже доступна. Вычисляй итог при отрисовке и показывай число в <code>#total</code>. Один сайт стоит 20 000 ₽, срочность добавляет 25%.",
+ prelude:`function calculateSiteTotal(quantity, urgent) {
+  const subtotal = 20000 * quantity;
+  return subtotal + (urgent ? Math.round(subtotal * 0.25) : 0);
+}`,
+ files:{jsx:`function App() {
+  return (
+    <section>
+      <h2>Учебная смета</h2>
+      <button type="button" id="add-site">Добавить сайт</button>
+      <label><input type="checkbox" id="urgent" /> Срочно</label>
+      <p>Итого <output id="total">0</output> ₽</p>
+    </section>
+  );
+}
+`,css:"label { display: block; margin-top: 12px; }"},
+ hints:["Храни количество и срочность в двух useState. Текущие значения достаточны для вычисления суммы.","У кнопки используй onClick={() => setQuantity(previous => previous + 1)}. У флажка меняй срочность через event.target.checked."],
+ tests:[["До действий итог равен 0","return $('#total').textContent.trim() === '0'"],
+        ["Добавление сайта даёт 20 000","$('#add-site').click(); await sleep(35); return $('#total').textContent.trim() === '20000'"],
+        ["Срочность добавляет 25%","$('#urgent').click(); await sleep(35); return $('#total').textContent.trim() === '25000'"],
+        ["Количество и срочность можно менять повторно","$('#add-site').click(); await sleep(35); if ($('#total').textContent.trim() !== '50000') return false; $('#urgent').click(); await sleep(35); return $('#total').textContent.trim() === '40000'"]],
+ sol:{jsx:`function App() {
+  const [quantity, setQuantity] = useState(0);
+  const [urgent, setUrgent] = useState(false);
+  const total = calculateSiteTotal(quantity, urgent);
+
+  return (
+    <section>
+      <h2>Учебная смета</h2>
+      <button type="button" id="add-site" onClick={() => setQuantity(previous => previous + 1)}>Добавить сайт</button>
+      <label><input type="checkbox" id="urgent" checked={urgent} onChange={event => setUrgent(event.target.checked)} /> Срочно</label>
+      <p>Итого <output id="total">{total}</output> ₽</p>
+    </section>
+  );
+}
+`,css:"label { display: block; margin-top: 12px; }"}},
+
 {id:"w19e1",l:"react2",t:"Счётчик на useState",mode:"react",
  task:"Сделай счётчик: <code>&lt;span id=\"count\"&gt;</code> с числом, кнопки <code>#minus</code> и <code>#plus</code>. Минус не опускает число ниже нуля.",
  files:{jsx:`function Counter() {

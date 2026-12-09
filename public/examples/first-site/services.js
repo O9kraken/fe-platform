@@ -1,4 +1,5 @@
-import { calculateEstimate, loadServiceCatalog, MAX_QUANTITY, readQuantity } from "./estimate.js?v=2";
+import { loadServiceCatalog } from "./catalog.js";
+import { calculateEstimate, MAX_QUANTITY, readQuantity } from "./estimate.js?v=3";
 
 const form = document.querySelector("#estimate-form");
 const container = document.querySelector("#estimate-lines");

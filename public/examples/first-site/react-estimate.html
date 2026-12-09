@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Смета на React — учебный пример ZERO/STACK</title>
+  <link rel="stylesheet" href="css/style.css?v=4">
+  <script defer src="/vendor/react/react.production.min.js"></script>
+  <script defer src="/vendor/react-dom/react-dom.production.min.js"></script>
+  <script type="module" src="react-estimate.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="site-name" href="services.html#estimate-title">Учебная визитка</a>
+    <nav aria-label="Учебные примеры">
+      <a href="services.html#estimate-title">Смета на JavaScript</a>
+      <a href="/app#course/react/react2">Урок о состоянии</a>
+    </nav>
+  </header>
+  <main>
+    <h1>Смета на React</h1>
+    <p>Введи количество услуг. Итог пересчитывается в браузере после каждой правки.</p>
+    <noscript><p>Для расчёта включи JavaScript.</p></noscript>
+    <section class="estimate" aria-labelledby="estimate-title">
+      <h2 id="estimate-title">Учебная смета</h2>
+      <div id="react-estimate"><p class="catalog-status" role="status">Загружаю каталог…</p></div>
+    </section>
+  </main>
+</body>
+</html>

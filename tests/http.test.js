@@ -55,11 +55,18 @@ test("учебный мини-сайт отдаёт связанные стра�
   const css = await fetch(base + "css/style.css");
   assert.equal(css.status, 200);
   assert.match(css.headers.get("content-type"), /^text\/css/);
-  for (const script of ["services.js", "estimate.js"]) {
+  for (const script of ["services.js", "estimate.js", "catalog.js", "react-estimate.js"]) {
     const response = await fetch(base + script);
     assert.equal(response.status, 200, script);
     assert.match(response.headers.get("content-type"), /javascript/);
   }
+  const react = await fetch(base + "react-estimate.html");
+  assert.equal(react.status, 200);
+  assert.match(await react.text(), /<script type="module" src="react-estimate\.js"><\/script>/);
+  const types = await fetch(base + "typed-estimate.ts");
+  assert.equal(types.status, 200);
+  assert.match(types.headers.get("content-type"), /^text\/plain/);
+  assert.match(await types.text(), /export function estimateOne\(/);
   const catalog = await fetch(base + "catalog.json");
   assert.equal(catalog.status, 200);
   assert.match(catalog.headers.get("content-type"), /^application\/json/);

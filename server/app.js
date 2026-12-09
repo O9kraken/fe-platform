@@ -203,6 +203,7 @@ app.use(express.static(path.join(ROOT, "public"), {
   maxAge: "5m",
   setHeaders(res, filename) {
     if (path.extname(filename) === ".html") res.setHeader("Cache-Control", "no-cache");
+    if (path.extname(filename) === ".ts") res.setHeader("Content-Type", "text/plain; charset=utf-8");
   },
 }));
 

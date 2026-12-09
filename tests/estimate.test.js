@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { calculateEstimate, loadServiceCatalog, readQuantity } from "../public/examples/first-site/estimate.js";
+import { loadServiceCatalog } from "../public/examples/first-site/catalog.js";
+import { calculateEstimate, readQuantity } from "../public/examples/first-site/estimate.js";
 
 test("учебная смета различает ноль, незаполненное поле и недопустимое количество", () => {
   for (const [text, expected] of [["0", 0], ["10", 10], [" 3 ", 3]]) {
