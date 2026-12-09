@@ -880,15 +880,107 @@ VIZ.bubbling = {
   }
 };
 
+/* ---------- Транзакция ---------- */
+VIZ.transaction = {
+  title:"Транзакция по шагам",
+  lead:"Начни перевод в учебной базе SQLite. Сравни остатки после списания, подтверждения и отката.",
+  render(el){
+    el.innerHTML = `
+      <form class="vz-transfer-form">
+        <label class="vz-field">Сумма перевода, ₽<input name="amount" type="number" value="250" min="1" max="1000" required></label>
+        <button class="btn sm" type="submit">BEGIN</button>
+      </form>
+      <div class="row vz-transfer-actions">
+        <button class="btn ghost sm" type="button" data-step="debit">Списать у Ани</button>
+        <button class="btn ghost sm" type="button" data-step="credit">Зачислить Борису</button>
+        <button class="btn sm" type="button" data-step="commit">COMMIT</button>
+        <button class="btn ghost sm" type="button" data-step="rollback">ROLLBACK</button>
+        <button class="btn ghost sm" type="button" data-step="reset">Начать заново</button>
+      </div>
+      <p class="vz-say" role="status">Загружаю учебную базу…</p>
+      <table class="vz-transfer-table">
+        <caption>Остатки в текущем соединении</caption>
+        <thead><tr><th scope="col">Счёт</th><th scope="col">Остаток, ₽</th></tr></thead><tbody></tbody>
+      </table>
+      <details class="prelude"><summary>Выполненный SQL</summary><pre><code></code></pre></details>`;
+    const form = el.querySelector("form"), amountInput = form.elements.amount;
+    const begin = form.querySelector("button"), actions = [...el.querySelectorAll("[data-step]")];
+    const status = el.querySelector(".vz-say"), balances = el.querySelector("tbody"), code = el.querySelector("code");
+    const allowedSteps = {
+      ready:["reset"], opened:["debit","rollback"], debited:["credit","rollback"],
+      credited:["commit","rollback"], committed:["reset"], rolledBack:["reset"],
+    };
+    const descriptions = {
+      ready:"Начни транзакцию, чтобы выполнить связанный перевод.",
+      opened:"Транзакция открыта. Текущие остатки пока прежние.",
+      debited:"Списание видно в текущем соединении. Можно продолжить перевод или откатить списание.",
+      credited:"Обе команды выполнены. Подтверди изменение или верни исходные остатки.",
+      committed:"COMMIT зафиксировал перевод в учебной базе.",
+      rolledBack:"ROLLBACK восстановил исходные остатки.",
+    };
+    let phase = "ready", amount = 250, commands = [], busy = false;
+
+    function syncControls(){
+      begin.disabled = amountInput.disabled = busy || phase !== "ready";
+      actions.forEach(button=>{ button.disabled = busy || !allowedSteps[phase].includes(button.dataset.step); });
+    }
+    async function run(updated, nextPhase){
+      busy = true;
+      syncControls();
+      const sql = [...updated,TRANSFER_BALANCES_SQL].join("\n");
+      try {
+        const result = await execSql(TRANSFER_SQL_SCHEMA,sql);
+        result.db?.close();
+        if(!el.isConnected) return;
+        if(result.error){ status.textContent = result.error; return; }
+        const rows = result.results.at(-1).values;
+        commands = updated;
+        phase = nextPhase;
+        code.textContent = sql;
+        balances.replaceChildren(...rows.map(([owner,balance])=>{
+          const row = document.createElement("tr"), name = document.createElement("th"), value = document.createElement("td");
+          name.scope = "row";
+          name.textContent = owner;
+          value.textContent = String(balance);
+          row.append(name,value);
+          return row;
+        }));
+        status.textContent = descriptions[phase];
+      } finally {
+        busy = false;
+        syncControls();
+      }
+    }
+    const perform = (step,nextPhase)=>run([...commands,step],nextPhase);
+    const operations = {
+      debit:()=>perform(`UPDATE accounts SET balance = balance - ${amount} WHERE owner = 'Аня';`,"debited"),
+      credit:()=>perform(`UPDATE accounts SET balance = balance + ${amount} WHERE owner = 'Борис';`,"credited"),
+      commit:()=>perform("COMMIT;","committed"),
+      rollback:()=>perform("ROLLBACK;","rolledBack"),
+      reset:()=>run([],"ready"),
+    };
+    form.addEventListener("submit",event=>{
+      event.preventDefault();
+      if(busy || phase !== "ready" || !form.reportValidity()) return;
+      const requested = amountInput.valueAsNumber;
+      if(!Number.isInteger(requested) || requested<1 || requested>1000) return;
+      amount = requested;
+      perform("BEGIN;","opened");
+    });
+    actions.forEach(button=>button.addEventListener("click",()=>operations[button.dataset.step]()));
+    run([],"ready");
+  }
+};
+
 /* Какие схемы показывать на каких уроках */
 const VIZ_FOR = {
   web:["url"], "be-linux":["url"], tools:["terminal","git"], polish:["git"],
   css1:["spec","box"], css2:["box","flex"], css3:["grid"],
   js4:["arr"], js5:["dom","bubbling"], js6:["fetch","loop"], node1:["loop"], career:["loop"], "be-career":["loop"], "fs-career":["loop"],
   react1:["react"], react2:["react"], http:["http"], "fs-integration":["http"], express1:["mw"], express2:["http"], auth:["jwt","mw"], security:["mw"],
-  sql2:["join"], sql3:["index"], "pg-node":["index"], cache:["cache"]
+  sql2:["join"], sql3:["index","transaction"], "pg-node":["index","transaction"], cache:["cache"]
 };
-const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"},css2:{0:"box",3:"flex"},css3:{0:"grid",1:"grid"},js4:{2:"arr"},js5:{0:"dom",1:"dom",2:"bubbling",3:"bubbling"},js6:{1:"loop",2:"fetch"}};
+const VIZ_TOPIC = {tools:{1:"terminal",2:"git",4:"git"},css2:{0:"box",3:"flex"},css3:{0:"grid",1:"grid"},js4:{2:"arr"},js5:{0:"dom",1:"dom",2:"bubbling",3:"bubbling"},js6:{1:"loop",2:"fetch"},sql3:{5:"transaction"},"pg-node":{4:"transaction"}};
 function mountViz(root){
   root.querySelectorAll("[data-viz]").forEach(box => {
     const v = VIZ[box.dataset.viz]; if(!v || box.dataset.ready) return;

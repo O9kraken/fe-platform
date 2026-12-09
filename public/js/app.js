@@ -570,7 +570,10 @@ async function checkSql(ex, files){
   const res = ex.checks.map(c => {
     if(c.re) return {n:c.n, ok:new RegExp(c.re, c.flags || "").test(files.sql || ""), m:"Не найдено в коде"};
     if(u.error) return {n:c.n, ok:false, m:"Ошибка SQL: " + u.error};
-    if(c.last) return {n:c.n, ...cmpRes(u.results[u.results.length - 1], s.results[s.results.length - 1], c.ordered)};
+    if(c.last || Number.isInteger(c.result)){
+      const index = c.last ? -1 : c.result;
+      return {n:c.n, ...cmpRes(u.results.at(index), s.results.at(index), c.ordered)};
+    }
     let a, b;
     try{ a = u.db.exec(c.q)[0] || {columns:[], values:[]}; }catch(e){ return {n:c.n, ok:false, m:"Не получилось проверить: " + e.message}; }
     try{ b = s.db.exec(c.q)[0] || {columns:[], values:[]}; }catch(e){ return {n:c.n, ok:false, m:"Ошибка проверки"}; }

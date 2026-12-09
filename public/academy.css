@@ -63,6 +63,12 @@
 .vz-dom-event-controls .ck{min-height:44px}
 .vz-dom-trace{margin:0;padding-inline-start:24px;font:13px/1.6 var(--f-mono);overflow-wrap:anywhere}
 @media(max-width:600px){.vz-dom-grid{grid-template-columns:1fr}}
+.vz-transfer-form{display:flex;flex-wrap:wrap;align-items:end;gap:8px}
+.vz-transfer-form input{width:128px;margin:0}
+.vz-transfer-form :is(input,button),.vz-transfer-actions button{min-height:44px}
+.vz-transfer-table{width:100%;border:1px solid var(--line);border-collapse:collapse}
+.vz-transfer-table caption{margin-bottom:5px;text-align:start;color:var(--muted);font-size:13px}
+.vz-transfer-table :is(th,td){padding:6px 10px;border-bottom:1px solid var(--line);text-align:start}
 .route .viz{scroll-margin-block-start:155px}
 .project-filters{grid-template-columns:1.4fr repeat(2,minmax(0,1fr))}
 .project-step p{margin:8px 0 0}

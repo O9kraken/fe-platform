@@ -12,6 +12,8 @@ Object.assign(L, {
   zod:["Zod: валидация","https://zod.dev/"],
   sqlbolt:["SQLBolt: интерактивный SQL","https://sqlbolt.com/"],
   pgTutorial:["PostgreSQL: учебник","https://www.postgresql.org/docs/current/tutorial.html"],
+  pgTransactions:["PostgreSQL: транзакции","https://www.postgresql.org/docs/current/tutorial-transactions.html"],
+  sqliteTransactions:["SQLite: транзакции","https://sqlite.org/lang_transaction.html"],
   dbdiagram:["dbdiagram.io","https://dbdiagram.io/"],
   nodePg:["node-postgres","https://node-postgres.com/"],
   neon:["Neon: документация","https://neon.tech/docs/introduction"],
@@ -140,7 +142,7 @@ const EXTRA = [
  check:"Могу объяснить, зачем внешний ключ и когда нужен индекс.",
  quiz:[{q:"Студент записан на много курсов, на курсе много студентов. Как хранить?",o:["Список курсов через запятую","Связующая таблица student_courses","Две копии таблицы","Никак"],a:1,e:"Многие-ко-многим — всегда через связующую таблицу."},
        {q:"Списание прошло, а зачисление упало. Что спасёт?",o:["Индекс","Транзакция с ROLLBACK","Внешний ключ","Ещё один SELECT"],a:1,e:"В транзакции изменения применяются только вместе."}],
- res:["pgTutorial","dbdiagram"]},
+ res:["pgTutorial","pgTransactions","sqliteTransactions","dbdiagram"]},
 
 {id:"pg-node",mod:"data",pm:"sql",t:"PostgreSQL из Node.js",goal:"Подключить настоящую базу к своему серверу безопасно.",
  why:"Сервер и база — два разных здания, драйвер pg — курьер между ними. Пул соединений — несколько курьеров на смене, чтобы не нанимать нового на каждый заказ. Параметризованный запрос — бланк с пустыми полями: подсунуть в поле команду «сожги склад» (SQL-инъекцию) не получится.",

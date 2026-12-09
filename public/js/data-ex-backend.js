@@ -48,6 +48,13 @@ const API_START = `const app = express();
 app.use(express.json());
 `;
 
+const TRANSFER_SQL_SCHEMA = `CREATE TABLE accounts (
+  owner TEXT PRIMARY KEY,
+  balance INTEGER NOT NULL CHECK (balance >= 0)
+);
+INSERT INTO accounts VALUES ('Аня', 1000), ('Борис', 0);`;
+const TRANSFER_BALANCES_SQL = "SELECT owner, balance FROM accounts ORDER BY owner;";
+
 EX.push(
 /* ================= API ================= */
 {id:"api-http1",l:"http",t:"Первые маршруты",mode:"api",
@@ -566,7 +573,29 @@ SELECT * FROM projects WHERE client_id = 3;
 EXPLAIN QUERY PLAN
 SELECT * FROM projects WHERE client_id = 3;`}},
 
-{id:"sql-tx",l:"pg-node",t:"Закрыть проект в транзакции",mode:"sql",schema:STUDIO_SQL,
+{id:"sql-transfer-rollback",l:"sql3",t:"Отмени перевод в транзакции",mode:"sql",schema:TRANSFER_SQL_SCHEMA,optional:true,topic:5,
+ task:"В таблице <code>accounts</code> у Ани 1000 ₽, у Бориса 0 ₽. Выполни перевод 250 ₽ внутри явной транзакции. Первым <code>SELECT owner, balance FROM accounts ORDER BY owner</code> покажи оба остатка после перевода. Выполни <code>ROLLBACK</code> и тем же запросом покажи исходные остатки. Эти две выборки должны быть последними результатами скрипта.",
+ files:{sql:`-- Открой транзакцию до списания.
+UPDATE accounts SET balance = balance - 250 WHERE owner = 'Аня';
+UPDATE accounts SET balance = balance + 250 WHERE owner = 'Борис';
+
+${TRANSFER_BALANCES_SQL}
+-- Откати изменения и ещё раз посмотри остатки.`},
+ hints:["Добавь BEGIN перед обоими UPDATE.","Выполни первый SELECT до ROLLBACK. После ROLLBACK выполни второй SELECT."],
+ checks:[{n:"Явную транзакцию открыли и откатили",re:"\\bBEGIN(?:\\s+(?:DEFERRED|IMMEDIATE|EXCLUSIVE))?(?:\\s+TRANSACTION)?\\s*;[\\s\\S]*\\bROLLBACK(?:\\s+TRANSACTION)?\\s*;",flags:"i"},
+         {n:"До отката видны оба изменения",result:-2,ordered:true},
+         {n:"После отката SELECT показывает исходные остатки",last:true,ordered:true},
+         {n:"Состояние таблицы также восстановлено",q:TRANSFER_BALANCES_SQL,ordered:true}],
+ sol:{sql:`BEGIN;
+
+UPDATE accounts SET balance = balance - 250 WHERE owner = 'Аня';
+UPDATE accounts SET balance = balance + 250 WHERE owner = 'Борис';
+${TRANSFER_BALANCES_SQL}
+
+ROLLBACK;
+${TRANSFER_BALANCES_SQL}`}},
+
+{id:"sql-tx",l:"pg-node",t:"Закрыть проект в транзакции",mode:"sql",schema:STUDIO_SQL,topic:4,
  task:"Клиент доплатил 40 000 за проект 3. Одной транзакцией:\n- поставь проекту 3 статус <code>'done'</code>\n- добавь платёж 40 000 по проекту 3 с датой <code>'2026-10-24'</code>\n\nИспользуй <code>BEGIN</code> и <code>COMMIT</code>. Другие проекты не трогай.",
  files:{sql:`-- BEGIN;
 -- ...
