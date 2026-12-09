@@ -15,7 +15,7 @@ function renderAcademy() {
   };
   root.innerHTML = `
     <header class="academy-intro"><div><h2>Курсы веб-разработки</h2><p>Выбери технологию или продолжи профессиональный маршрут. Отметки общих уроков засчитываются в обоих форматах.</p></div>
-      <button class="btn ghost" data-tab="route">Мой маршрут</button></header>
+      <div class="row"><button class="btn ghost" data-tab="route">Мой маршрут</button><a class="btn ghost" href="#learning-map">Карта обучения</a></div></header>
     <form class="academy-filters" aria-label="Фильтры курсов">
       <label>Поиск курса<input type="search" name="query" value="${esc(academyFilters.query)}" placeholder="Например, Git или React" maxlength="100"></label>
       ${filter("category","Категория",ACADEMY_CATEGORIES,"Все категории")}

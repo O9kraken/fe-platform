@@ -5,7 +5,7 @@ import test from "node:test";
 
 test("курс сохраняет идентификаторы, рабочие ссылки и форматы лаборатории", () => {
   const context = vm.createContext({});
-  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more", "interview-practice", "academy-data", "visuals", "projects-data"];
+  const scripts = ["data-weeks", "data-ex", "lessons-extra", "quiz-extra", "data-ex-backend", "data-ex-more", "interview-practice", "academy-data", "visuals", "projects-data", "learning-map"];
   for (const script of scripts) {
     const url = new URL(`../public/js/${script}.js`, import.meta.url);
     vm.runInContext(readFileSync(url, "utf8"), context, { filename: url.pathname });
@@ -39,6 +39,18 @@ test("курс сохраняет идентификаторы, рабочие �
   assert.equal(start.id,"web");
   assert.equal(start.section,"topic");
   assert.equal(start.topic,0);
+  const learningPhases = vm.runInContext("learningPhases", context);
+  for (const [direction, track] of Object.entries(TRACKS)) {
+    const map = learningPhases(track, { id: "web" }).flatMap(phase => phase.courses);
+    const required = map.flatMap(entry => entry.required);
+    assert.deepEqual(new Set(required), new Set(track.ids), direction);
+    assert.equal(new Set(required).size, required.length, direction);
+    assert.equal(new Set(map.map(entry => entry.course.id)).size, ACADEMY_COURSES.length);
+    assert.equal(map.filter(entry => entry.current).length, 1, direction);
+    assert.ok(map.every(entry => !entry.required.length || entry.required.includes(entry.checkpoint)), direction);
+    const interview = map.find(entry => entry.course.id === "job-start");
+    assert.equal(interview.checkpoint, track.ids.at(-1), direction);
+  }
   LES.web.learn.forEach((_,i)=>{state.c[`web_l${i}`]=true;});
   assert.equal(nextStudyStep(TRACKS.frontend.ids,state,LES,exercises,counts).section,"project");
   state.c.js1_l0=state.c.js4_l0=true;

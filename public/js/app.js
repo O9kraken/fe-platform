@@ -1458,6 +1458,7 @@ function rerender(){
   if(view === "ready") renderReady();
   if(view === "today") renderToday();
   if(view === "courses") renderAcademy();
+  if(view === "learning-map") renderLearningMap();
   if(view === "projects") renderProjects();
   if(view === "cards") renderCards();
   if(view === "route"){ renderWeek(); if(!$("#mapDrawer").hidden) renderRail(); }
@@ -1468,9 +1469,10 @@ function rerender(){
   if(Career.views[view]) Career.views[view]();
 }
 const projectSectionEnabled = Boolean($("#tab-projects")) && typeof findAcademyProject === "function" && typeof renderProjects === "function";
-const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", courses:"Курсы", ...(projectSectionEnabled ? {projects:"Проекты"} : {}), practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики", vacancies:"Вакансии", applications:"Мои отклики", candidate:"Профиль соискателя", assessment:"Технический тест", sources:"Источники информации"};
+const VIEW_TITLES = {today:"Сегодня", route:"Маршрут", courses:"Курсы", "learning-map":"Карта обучения", ...(projectSectionEnabled ? {projects:"Проекты"} : {}), practice:"Практика", cards:"Повторение", play:"Песочница", gloss:"Словарь", method:"Как учиться", ready:"Готов к работе?", account:"Аккаунт", admin:"Ученики", vacancies:"Вакансии", applications:"Мои отклики", candidate:"Профиль соискателя", assessment:"Технический тест", sources:"Источники информации"};
 const ADMIN_VIEWS = new Set(["admin","sources"]);
 const HASH_VIEW = /^#(today|route|practice|cards|play|gloss|method|ready|account|admin|vacancies|applications|candidate|sources)$/;
+const LEARNING_MAP_HASH = /^#learning-map(?:\/(frontend|backend|fullstack))?$/;
 function setView(v){
   if(!VIEW_TITLES[v] || ADMIN_VIEWS.has(v) && ME?.role !== "admin") return;
   view = v;
@@ -1485,6 +1487,13 @@ function setView(v){
   rerender();
 }
 function showAcademyLocation(hash, focus = false){
+  if(LEARNING_MAP_HASH.test(hash)){
+    independentLesson = null;
+    setView("learning-map");
+    if(focus) $("#tab-learning-map h2").focus({preventScroll:true});
+    window.scrollTo({top:0});
+    return true;
+  }
   const projectMatch = /^#project\/([a-z0-9-]+)$/.exec(hash);
   const project = projectSectionEnabled && projectMatch && findAcademyProject(projectMatch[1]);
   if(projectSectionEnabled && (hash === "#projects" || (hash === "#workshop" && typeof renderWorkshop === "function") || project)){
@@ -1569,14 +1578,14 @@ document.addEventListener("click", e => {
   const tr = t.closest("[data-track]"); if(tr){ S.track = tr.dataset.track; sel = Math.min(sel, trackLen()); if(view === "route") sel = calWeek(); saveCourse(); renderOther(); rerender(); toast("Направление: " + TRACKS[S.track].name); return; }
   const gv = t.closest("[data-goview]"); if(gv){ setView(gv.dataset.goview); window.scrollTo({top:0, behavior:"smooth"}); return; }
   const tab = t.closest("[data-tab]"); if(tab){
-    if(["courses","projects"].includes(tab.dataset.tab)){
+    if(["courses","projects","learning-map"].includes(tab.dataset.tab)){
       const hash = `#${tab.dataset.tab}`;
       if(location.hash === hash) showAcademyLocation(hash);
       else location.hash = hash;
     } else {
       if(tab.dataset.tab === "route" && independentLesson) go(sel);
       else {
-        if(/^#(?:courses|projects|workshop)$|^#(?:course|project)\//.test(location.hash)){
+        if(LEARNING_MAP_HASH.test(location.hash) || /^#(?:courses|projects|workshop)$|^#(?:course|project)\//.test(location.hash)){
           independentLesson=null;
           history.replaceState(null,"",`#${tab.dataset.tab}`);
         }
@@ -1718,7 +1727,7 @@ addEventListener("hashchange", () => {
     if(v[1] === "route") independentLesson = null;
     setView(v[1]);
   }
-  else if(!h && (view === "courses" || view === "projects" || independentLesson)){ independentLesson=null; setView("today"); }
+  else if(!h && (["courses","projects","learning-map"].includes(view) || independentLesson)){ independentLesson=null; setView("today"); }
 });
 document.addEventListener("DOMContentLoaded", async () => {
   try{ const me = await api("GET", "/api/me"); await startApp(me); }
