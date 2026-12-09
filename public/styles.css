@@ -1425,6 +1425,17 @@ button,a,summary,label,select,[role="button"],.pm-node{touch-action:manipulation
 .career-error{border-left:3px solid var(--bad);padding:8px 12px;color:var(--fg);overflow-wrap:anywhere}
 .career-check,.career-choice{display:flex;align-items:flex-start;gap:10px;overflow-wrap:anywhere;padding-block:5px}
 .career-choice{min-height:40px;padding:8px 11px;background:var(--sunk);border-radius:8px}
+.competency-list{list-style:none;padding:0;margin:0}
+.competency-list li{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;border-top:1px solid var(--line);padding:4px 0}
+.competency-list a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent);overflow-wrap:anywhere}
+[data-resume-builder]{margin-bottom:16px}
+.career-field textarea.resume-editor{min-height:280px;font-family:var(--f-mono)}
+.resume-print-sheet{display:none}
+@media print{
+  body.resume-printing> :not(.resume-print-sheet){display:none!important}
+  body.resume-printing>.resume-print-sheet{display:block;white-space:pre-wrap;overflow-wrap:anywhere;color:#101010;background:#fff;font:11pt/1.5 system-ui,sans-serif}
+  html:has(body.resume-printing),body.resume-printing{background:#fff;color:#101010;margin:0;padding:0;overflow:visible}
+}
 .career-choice:focus-within{outline:2px solid var(--accent)}
 .career-check input,.career-choice input{width:17px;height:17px;flex:0 0 17px;margin-top:3px;accent-color:var(--accent)}
 .career-skill-list,.career-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}

@@ -1487,6 +1487,12 @@ function setView(v){
   rerender();
 }
 function showAcademyLocation(hash, focus = false){
+  if(COMPETENCY_HASH.test(hash)){
+    independentLesson = null;
+    setView("ready");
+    window.scrollTo({top:0});
+    return true;
+  }
   if(LEARNING_MAP_HASH.test(hash)){
     independentLesson = null;
     setView("learning-map");
@@ -1585,7 +1591,7 @@ document.addEventListener("click", e => {
     } else {
       if(tab.dataset.tab === "route" && independentLesson) go(sel);
       else {
-        if(LEARNING_MAP_HASH.test(location.hash) || /^#(?:courses|projects|workshop)$|^#(?:course|project)\//.test(location.hash)){
+        if(COMPETENCY_HASH.test(location.hash) || LEARNING_MAP_HASH.test(location.hash) || /^#(?:courses|projects|workshop)$|^#(?:course|project)\//.test(location.hash)){
           independentLesson=null;
           history.replaceState(null,"",`#${tab.dataset.tab}`);
         }
@@ -1727,7 +1733,7 @@ addEventListener("hashchange", () => {
     if(v[1] === "route") independentLesson = null;
     setView(v[1]);
   }
-  else if(!h && (["courses","projects","learning-map"].includes(view) || independentLesson)){ independentLesson=null; setView("today"); }
+  else if(!h && (["courses","projects","learning-map","ready"].includes(view) || independentLesson)){ independentLesson=null; setView("today"); }
 });
 document.addEventListener("DOMContentLoaded", async () => {
   try{ const me = await api("GET", "/api/me"); await startApp(me); }

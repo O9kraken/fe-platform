@@ -15,6 +15,13 @@ const profileSchema = z.object({
   workFormat: z.enum(["remote", "office", "hybrid"]).nullish(),
   skills: z.array(z.string().regex(/^[a-z][a-z0-9-]{0,47}$/)).max(35).default([]),
 }).strict();
+const resumeDraftSchema = z.object({
+  text:z.string().max(16000),
+  contact:z.string().max(180),
+  includeSalary:z.boolean(),
+  projects:z.array(z.string().regex(/^[a-z0-9-]{1,48}$/)).max(25),
+  checks:z.array(z.string().regex(/^[a-z0-9-]{1,48}$/)).max(20),
+}).strict();
 
 function resumeKey() {
   const raw = process.env.RESUME_ENCRYPTION_KEY || "";
@@ -64,6 +71,19 @@ profileRoutes.put("/", handle(async (req,res) => {
     if (result.rowCount !== new Set(data.skills).size) throw new HttpError(400,"Неизвестный навык.");
   });
   res.json({ profile: data });
+}));
+
+profileRoutes.get("/resume-draft",handle(async(req,res)=>{
+  const {rows}=await q("SELECT resume_draft FROM candidate_profiles WHERE user_id=$1",[req.user.id]);
+  res.json(rows[0]?.resume_draft || {});
+}));
+
+profileRoutes.put("/resume-draft",handle(async(req,res)=>{
+  const draft=parse(resumeDraftSchema,req.body);
+  await q(`INSERT INTO candidate_profiles(user_id,data,resume_draft) VALUES($1,$2,$3)
+    ON CONFLICT(user_id) DO UPDATE SET resume_draft=excluded.resume_draft`,
+  [req.user.id,{name:req.user.display_name},draft]);
+  res.json({ok:true});
 }));
 
 profileRoutes.put("/resume", handle(async (req,res) => {

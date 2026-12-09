@@ -14,7 +14,10 @@
 | `GET /api/vacancies/saved`, `PUT /api/vacancies/:id/saved` | Избранное. PUT принимает `{"saved":true}` или `false` в поле saved |
 | `GET/PUT /api/candidate` | Профиль, заявленные навыки, сведения о тестах |
 | `GET/PUT/DELETE /api/candidate/resume` | Файл резюме. PUT принимает `name` и `contents` в base64 |
+| `GET/PUT /api/candidate/resume-draft` | Личный черновик с полями `text`, `contact`, `includeSalary`, `projects` и `checks`. Текст до 16 000 символов. Хранится отдельно от профиля, загруженного файла и текста для подготовки писем |
 | `GET/POST /api/assessment/vacancies/:id` | История и начало или возобновление попытки |
+| `GET /api/assessment/competencies?direction=frontend` | Основные навыки направления, связанные уроки и задания, уровни тренировки, незавершённая тренировка и последний результат текущего пользователя. Допустимые направления `frontend`, `backend`, `fullstack` |
+| `POST /api/assessment/practice/:skill` | Самостоятельная тренировка по навыку. Тело запроса `{ "level": "junior" }`, доступны `junior`, `middle` и `senior` при наличии опубликованных вопросов. Возвращает открытую тренировку по этому навыку или создаёт новую |
 | `GET /api/assessment/attempts/:id` | Попытка текущего пользователя |
 | `PUT /api/assessment/attempts/:id/answers` | `questionId` и `option` с индексом от 0 либо решение в `code` |
 | `POST /api/assessment/attempts/:id/finish` | Итог и рекомендации. Повтор возвращает сохранённый результат |

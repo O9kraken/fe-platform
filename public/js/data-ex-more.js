@@ -217,6 +217,35 @@ let calls = 0;
 const get = createFetcher(async id => { calls++; return { id, title: "Проект " + id }; }, 60);
 get(1).then(() => get(1)).then(p => console.log(p, "вызовов load:", calls));`}},
 
+/* ---------- Next.js: карта сайта ---------- */
+{id:"next-public-sitemap",l:"next2",t:"Собери карту публичных страниц",mode:"js",optional:true,topic:4,
+ task:"Допиши <code>buildSitemap(origin, posts)</code>. Первой верни главную страницу как <code>{ url }</code>. Добавь опубликованные статьи со статусом <code>published</code> и адресами <code>/blog/slug</code>. Собирай абсолютные URL, пропускай дубликаты и черновики. Допустимый slug состоит из строчных латинских букв, цифр и одиночных дефисов между частями. Если у статьи есть <code>updatedAt</code>, добавь его в <code>lastModified</code>.",
+ files:{js:`function buildSitemap(origin, posts) {
+  return [{ url: new URL("/", origin).href }];
+}
+`},
+ hints:["Используй new URL(path, origin).href, чтобы получить полный адрес.","Map сохраняет порядок вставки. Можно хранить запись по полному URL и пропускать уже добавленные адреса."],
+ tests:[["Главная — абсолютный адрес","const result=buildSitemap('https://studio.example',[]); return result.length===1 && result[0].url==='https://studio.example/'"],
+        ["Включена только опубликованная статья","const posts=[{slug:'public-post',status:'published'},{slug:'draft-post',status:'draft'}]; const result=buildSitemap('https://studio.example',posts); return result.length===2 && result[1].url==='https://studio.example/blog/public-post'"],
+        ["Дубликаты и адреса с параметрами пропущены","const posts=['first-site','first-site','bad?tracking=1','../admin'].map(slug=>({slug,status:'published'})); const result=buildSitemap('https://studio.example',posts); return result.length===2 && result[1].url.endsWith('/blog/first-site')"],
+        ["Дата передаётся только из записи статьи","const entries=buildSitemap('https://studio.example',[{slug:'dated',status:'published',updatedAt:'2026-11-18'},{slug:'undated',status:'published'}]); return entries[1]?.lastModified==='2026-11-18' && !('lastModified' in entries[0]) && entries[2] && !('lastModified' in entries[2])"]],
+ sol:{js:`function buildSitemap(origin, posts) {
+  const home = new URL("/", origin).href;
+  const entries = new Map([[home, { url: home }]]);
+
+  for (const post of posts) {
+    if (post.status !== "published" || typeof post.slug !== "string") continue;
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(post.slug)) continue;
+
+    const url = new URL("/blog/" + post.slug, origin).href;
+    if (entries.has(url)) continue;
+    const entry = { url };
+    if (post.updatedAt) entry.lastModified = post.updatedAt;
+    entries.set(url, entry);
+  }
+  return [...entries.values()];
+}`}},
+
 /* ---------- тестирование ---------- */
 {id:"mini-expect",l:"testing",t:"Свой expect, как в Jest",mode:"js",
  task:"В Jest и Vitest проверки пишут так: <code>expect(sum(2, 2)).toBe(4)</code>. Внутри нет никакой магии — это обычная функция, которая бросает ошибку, если значение не то. Напиши свою.\n\n<code>expect(actual)</code> возвращает объект с методами:\n- <code>toBe(expected)</code> — строгое сравнение <code>===</code>\n- <code>toEqual(expected)</code> — глубокое сравнение массивов и объектов: <code>[1, {a: 2}]</code> равно <code>[1, {a: 2}]</code>\n- <code>toThrow()</code> — <code>actual</code> — функция, и при вызове она бросает ошибку\n- <code>not</code> — тот же набор проверок наоборот: <code>expect(1).not.toBe(2)</code>\n\nЕсли проверка не прошла — брось <code>Error</code>, в тексте которого есть слово «Ожидалось».",

@@ -194,8 +194,10 @@ careerStatsRoutes.get("/",handle(async(req,res)=>{
       (SELECT count(DISTINCT vacancy_id)::int FROM application_events WHERE user_id=$1 AND status='applied') AS applications,
       (SELECT count(DISTINCT vacancy_id)::int FROM application_events WHERE user_id=$1 AND status='invited') AS interviews`,[id]),
     q(`SELECT a.id,a.vacancy_id,a.score,a.completed_at,
-      CASE WHEN ${availableData} THEN v.title ELSE 'Архивная вакансия' END AS title
-      FROM test_attempts a JOIN vacancies v ON v.id=a.vacancy_id LEFT JOIN source_permissions p ON p.source_id=v.source_id
+      CASE WHEN a.practice_skill_id IS NOT NULL THEN 'Тренировка · ' || k.name
+        WHEN ${availableData} THEN v.title ELSE 'Архивная вакансия' END AS title
+      FROM test_attempts a LEFT JOIN vacancies v ON v.id=a.vacancy_id LEFT JOIN source_permissions p ON p.source_id=v.source_id
+      LEFT JOIN skills k ON k.id=a.practice_skill_id
       WHERE a.user_id=$1 AND a.completed_at IS NOT NULL ORDER BY a.completed_at DESC,a.id DESC LIMIT 30`,[id]),
     q(`SELECT DISTINCT ON (skill->>'slug') skill,completed_at FROM test_attempts,
       LATERAL jsonb_array_elements(report->'skills') AS skill

@@ -210,14 +210,18 @@ const Career = (() => {
     try {
       const [v,attempts]=await Promise.all([api("GET",`/api/vacancies/${id}`),api("GET",`/api/assessment/vacancies/${id}`)]);
       if(!region.isConnected) return;
-      const skills=type=>v.skills.filter(skill=>skill.required===type).map(skill=>skill.name).join(", ");
+      const skills=(label,type)=>{
+        const selected=v.skills.filter(skill=>skill.required===type);
+        return selected.length ? node("div",{},node("h4",{},label),group(selected.map(skill=>
+          node("a",{className:"btn ghost sm",href:competencyHref(skill.slug,id)},skill.name)))) : null;
+      };
       const completed=attempts.find(attempt=>attempt.completed_at);
       const pending=attempts.find(attempt=>!attempt.completed_at);
       const start=()=>beginAttempt(id,v.title);
       region.replaceChildren(group(btn("К вакансиям",views.vacancies)),title(v.title),v.company?hint(v.company):null,
         node("p",{className:"career-tags"},traits(v).join(" · ")),
         card(desc("О вакансии",v.description),desc("Обязанности",v.responsibilities),
-          desc("Обязательные навыки",skills(true)),desc("Дополнительные навыки",skills(false)),
+          skills("Обязательные навыки",true),skills("Дополнительные навыки",false),
           desc("Опыт",v.experience_text || (v.experience_months==null?"":`От ${v.experience_months} мес.`)),
           desc("Контакт работодателя",v.contact),
           hint([v.source,v.published_at?fmtDate(v.published_at):null,"Актуальна"].filter(Boolean).join(" · ")),
@@ -251,20 +255,41 @@ const Career = (() => {
     setView("assessment");
   }
 
+  async function beginPractice(slug,level){
+    last.attempt=await api("POST",`/api/assessment/practice/${encodeURIComponent(slug)}`,{level});
+    last.title=`Тренировка · ${last.attempt.practice_name}`;
+    setView("assessment");
+    window.scrollTo({top:0});
+  }
+
   async function openAttempt(id,titleText){
     last.attempt=await api("GET",`/api/assessment/attempts/${id}`);
-    last.title=titleText;
+    last.title=last.attempt.practice_skill ? `Тренировка · ${last.attempt.practice_name}` : titleText;
     setView("assessment");
+    if(last.attempt.practice_skill) window.scrollTo({top:0});
   }
 
   views.assessment=function assessment(){
     const data=last.attempt;
     const region=shell("assessment",last.title||"Технический тест");
     if(!data){ region.append(hint("Открой вакансию, чтобы начать технический тест.")); return; }
-    const back=btn("К вакансии",()=>{setView("vacancies");return openJob(data.vacancy_id);});
-    region.append(group(back,btn("Мои отклики",()=>setView("applications"))));
+    const heading=region.querySelector("h2");
+    heading.tabIndex=-1;
+    heading.focus({preventScroll:true});
+    if(data.practice_skill){
+      region.append(group(btn("К навыку",()=>{
+        const href=competencyHref(data.practice_skill);
+        if(location.hash===href) setView("ready");
+        else location.hash=href;
+        window.scrollTo({top:0});
+      })));
+    }else{
+      const back=btn("К вакансии",()=>{setView("vacancies");return openJob(data.vacancy_id);});
+      region.append(group(back,btn("Мои отклики",()=>setView("applications"))));
+    }
     if(data.completed_at){ renderReport(region,data); return; }
-    region.append(hint(data.diagnostic ?
+    region.append(hint(data.practice_skill ?
+      `${translated(levels,data.level)} · вопросов: ${data.questions.length} · ответы сохраняются по мере заполнения.` : data.diagnostic ?
       "Диагностический тест. Для требований этой вакансии пока недостаточно подходящих вопросов." :
       `Технический тест · ${translated(levels,data.level)} · ответы сохраняются по мере заполнения.`));
     const saved=new Map(data.answers.map(answer=>[answer.question_id,answer]));
@@ -308,7 +333,7 @@ const Career = (() => {
       form.append(node("fieldset",{className:"career-card"},legend,
         node("p",{className:"career-preline"},question.prompt),choices));
     }
-    region.append(form,group(btn("Завершить тест",async()=>{
+    region.append(form,group(btn(data.practice_skill ? "Завершить тренировку" : "Завершить тест",async()=>{
       await Promise.all(pending.values());
       if(failed.size) throw new Error("Сохрани ответы, отмеченные ошибкой.");
       const report=await api("POST",`/api/assessment/attempts/${data.id}/finish`,{});
@@ -320,10 +345,13 @@ const Career = (() => {
   function renderReport(region,data){
     const report=data.report;
     if(!report) return;
-    region.append(card(node("h3",{},report.score==null ? "Диагностика" : `Техническая готовность · ${pct(report.score)}`),
-      hint(report.score==null ? `Результат по общим вопросам · ${pct(report.diagnosticScore)}` : `Проверено навыков: ${report.checked} из ${report.total}`),
-      report.skills.map(skill=>node("p",{},`${skill.name}${skill.required?" · обязательный":""} · ${skill.percent==null?"не проверен":pct(skill.percent)}`)),
-      group(btn("Составить письмо",()=>showLetter(region,data.vacancy_id,last.title),"sm cta"))));
+    const heading=data.practice_skill ? `Результат тренировки · ${pct(report.score)}` :
+      report.score==null ? "Диагностика" : `Техническая готовность · ${pct(report.score)}`;
+    const summary=data.practice_skill ? `Верных ответов: ${report.questions.filter(question=>question.correct).length} из ${report.questions.length}` :
+      report.score==null ? `Результат по общим вопросам · ${pct(report.diagnosticScore)}` : `Проверено навыков: ${report.checked} из ${report.total}`;
+    region.append(card(node("h3",{},heading),hint(summary),
+      report.skills.map(skill=>node("p",{},`${skill.name}${skill.required && !data.practice_skill?" · обязательный":""} · ${skill.percent==null?"не проверен":pct(skill.percent)}`)),
+      data.vacancy_id ? group(btn("Составить письмо",()=>showLetter(region,data.vacancy_id,last.title),"sm cta")) : null));
     if(report.recommendations.length){
       region.append(card(node("h3",{},"План подготовки"),
         node("ol",{},report.recommendations.map(rec=>node("li",{},rec.name,
@@ -339,7 +367,7 @@ const Career = (() => {
               }
             })))))));
     }
-    if(report.comparison?.length) region.append(card(node("h3",{},"До и после"),
+    if(report.comparison?.length) region.append(card(node("h3",{},data.practice_skill ? "Сравнение с предыдущей тренировкой" : "До и после"),
       report.comparison.map(skill=>hint(`${skill.name} · ${pct(skill.before)} → ${pct(skill.after)}`))));
     region.append(card(node("h3",{},"Разбор ответов"),report.questions.map(question=>
       node("details",{},node("summary",{},`${question.correct?"Верно":"Ошибка"} · ${question.skillName}`),
@@ -458,12 +486,14 @@ const Career = (() => {
         profileFields.filter(([, ,max])=>max>=1000).map(([name,label,max])=>field(label,textarea(name,p[name]||"",max))),
         node("fieldset",{className:"career-card"},node("legend",{},"Заявленные навыки"),
           node("div",{className:"career-skill-list"},data.skills.map(skill=>check(`skill:${skill.slug}`,skill.name,p.skills?.includes(skill.slug))))));
-      submit(form,async(inputForm,message)=>{
-        const profile=Object.fromEntries(profileFields.map(([name])=>[name,val(inputForm,name)]));
-        Object.assign(profile,{experienceMonths:num(inputForm,"experienceMonths"),salary:num(inputForm,"salary"),currency:val(inputForm,"currency").toUpperCase()||null,
-          level:val(inputForm,"level")||null,workFormat:val(inputForm,"workFormat")||null,
-          skills:data.skills.filter(skill=>inputForm.elements[`skill:${skill.slug}`].checked).map(skill=>skill.slug)});
-        await api("PUT","/api/candidate",profile);
+      const readProfile=()=>({
+        ...Object.fromEntries(profileFields.map(([name])=>[name,val(form,name)])),
+        experienceMonths:num(form,"experienceMonths"),salary:num(form,"salary"),currency:val(form,"currency").toUpperCase()||null,
+        level:val(form,"level")||null,workFormat:val(form,"workFormat")||null,
+        skills:data.skills.filter(skill=>form.elements[`skill:${skill.slug}`].checked).map(skill=>skill.slug),
+      });
+      submit(form,async(_,message)=>{
+        await api("PUT","/api/candidate",readProfile());
         message.textContent="Профиль сохранён.";
       });
       const upload=input("resume","",{type:"file",accept:".pdf,.docx,.txt"});
@@ -481,7 +511,10 @@ const Career = (() => {
           await api("PUT","/api/candidate/resume",{name:file.name,contents});
           await views.candidate();
         }),data.resume ? btn("Удалить файл",async()=>{await api("DELETE","/api/candidate/resume",{});await views.candidate();}) : null));
-      content.replaceChildren(group(btn("Результаты и статистика",()=>showStats(region))),form,filePanel);
+      content.replaceChildren(group(btn("Конструктор резюме",async()=>{
+        const {openResumeBuilder}=await import("/js/resume-builder.js");
+        await openResumeBuilder(region,readProfile,data.skills);
+      },"sm cta"),btn("Результаты и статистика",()=>showStats(region))),form,filePanel);
     } catch(error){ content.replaceChildren(errorMsg(error.message)); }
   };
 
@@ -493,7 +526,7 @@ const Career = (() => {
     region.append(panel);
     try {
       const data=await api("GET","/api/career-stats");
-      const labels={tests:"Тесты",average:"Средняя готовность",saved:"Сохранённые вакансии",letters:"Письма",applications:"Отклики",interviews:"Приглашения"};
+      const labels={tests:"Тесты",average:"Средний результат тестов",saved:"Сохранённые вакансии",letters:"Письма",applications:"Отклики",interviews:"Приглашения"};
       panel.replaceChildren(node("h3",{},"Карьерная статистика"),
         hint(`Прогресс в направлении «${TRACKS[trackKey()].name}» · ${coursePct()}%`),
         node("dl",{className:"career-metrics"},Object.entries(labels).map(([key,label])=>
@@ -508,6 +541,6 @@ const Career = (() => {
     }catch(error){panel.append(errorMsg(error.message));}
   }
 
-  return {views,node,btn,hint,errorMsg,group,card,list,title,field,input,textarea,val,num,select,check,desc,status,link,submit,shell,cursorPage,jobOptions,
+  return {views,node,btn,hint,errorMsg,group,card,list,title,field,input,textarea,val,num,select,check,desc,status,link,submit,shell,cursorPage,jobOptions,beginAttempt,beginPractice,openAttempt,
     tracks,levels,work,markets,salaryPeriods,kinds,translated,fmtDate};
 })();

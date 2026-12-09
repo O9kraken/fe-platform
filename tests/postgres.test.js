@@ -54,6 +54,23 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   assert.equal((await api("/api/docs/course","PUT",{ c:{ html1_l0:true } })).status,200);
   assert.deepEqual(await (await api("/api/docs/course")).json(),{ c:{ html1_l0:true } });
   assert.equal((await api("/api/candidate","PUT",{name:"Тестовый кандидат",personalProjects:"Личный проект на JavaScript",skills:["javascript"]})).status,200);
+  const resumeDraftUrl="/api/candidate/resume-draft";
+  const draft={text:"Личный черновик резюме\nСвязь по электронной почте",contact:"private-draft@example.test",
+    includeSalary:false,projects:["first-site"],checks:["github-readme"]};
+  assert.equal((await fetch(base+resumeDraftUrl)).status,401);
+  assert.deepEqual(await (await api(resumeDraftUrl)).json(),{});
+  assert.equal((await api(resumeDraftUrl,"PUT",{...draft,text:"я".repeat(16001)})).status,400);
+  assert.equal((await api(resumeDraftUrl,"PUT",draft)).status,200);
+  assert.equal((await api("/api/candidate","PUT",{name:"Тестовый кандидат",personalProjects:"Личный проект на JavaScript",skills:["javascript"]})).status,200);
+  assert.deepEqual(await (await api(resumeDraftUrl)).json(),draft);
+  assert.equal((await (await api("/api/candidate")).json()).profile.resumeText,null);
+  const competenciesUrl="/api/assessment/competencies?direction=frontend";
+  assert.equal((await fetch(base+competenciesUrl)).status,401);
+  assert.equal((await api("/api/assessment/competencies?direction=invalid")).status,400);
+  const competencies=await (await api(competenciesUrl)).json();
+  assert.ok(competencies.core.includes("typescript"));
+  assert.equal(competencies.skills.find(skill=>skill.slug==="javascript").result,null);
+  assert.ok(competencies.skills.find(skill=>skill.slug==="react").materials.some(item=>item.exerciseId==="react-estimate-state"));
   const file=Buffer.from("Оригинальный тестовый текст","utf8");
   assert.equal((await api("/api/candidate/resume","PUT",{name:"resume.txt",contents:file.toString("base64")})).status,200);
   const stored=await q("SELECT content FROM candidate_resumes WHERE user_id=$1",[user.id]);
@@ -80,6 +97,62 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   assert.equal(completion.status,200,await completion.clone().text());
   const report=await completion.json();
   assert.equal(report.questions.find(question=>question.graded).graded.passed,3);
+  const {skills:checkedSkills}=await (await api(competenciesUrl)).json();
+  const assessed=checkedSkills.find(skill=>skill.slug==="javascript").result;
+  assert.equal(assessed.attemptId,attempt.id);
+  assert.equal(assessed.percent,report.skills.find(skill=>skill.slug==="javascript").percent);
+  const anotherUser=await fetch(base+"/api/auth/register",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:`tester_${randomUUID().slice(0,8)}`,password:"another-local-test-only"})});
+  assert.equal(anotherUser.status,201);
+  const anotherCookie=anotherUser.headers.get("set-cookie").split(";")[0];
+  const anotherMap=await (await fetch(base+competenciesUrl,{headers:{Cookie:anotherCookie}})).json();
+  assert.equal(anotherMap.skills.find(skill=>skill.slug==="javascript").result,null);
+  assert.deepEqual(await (await fetch(base+resumeDraftUrl,{headers:{Cookie:anotherCookie}})).json(),{});
+
+  const practiceUrl="/api/assessment/practice/react";
+  const appCount=(await q("SELECT count(*)::int AS count FROM job_applications WHERE user_id=$1",[user.id])).rows[0].count;
+  assert.equal((await api(practiceUrl,"POST",{level:"expert"})).status,400);
+  const trainingRequests=await Promise.all([
+    api(practiceUrl,"POST",{level:"junior"}),
+    api(practiceUrl,"POST",{level:"junior"}),
+  ]);
+  assert.ok(trainingRequests.every(response=>response.status===200));
+  const [training,duplicate]=await Promise.all(trainingRequests.map(response=>response.json()));
+  assert.equal(training.id,duplicate.id);
+  assert.equal(training.vacancy_id,null);
+  assert.equal(training.practice_skill,"react");
+  assert.ok(training.questions.length && training.questions.every(question=>question.skill==="react" && !("correct" in question) && !("grader" in question)));
+  const trainingAttempt=`/api/assessment/attempts/${training.id}`;
+  assert.equal((await fetch(base+trainingAttempt,{headers:{Cookie:anotherCookie}})).status,404);
+  assert.equal((await api(`${trainingAttempt}/finish`,"POST",{})).status,409);
+  const pendingMap=await (await api(competenciesUrl)).json();
+  assert.deepEqual(pendingMap.skills.find(skill=>skill.slug==="react").pendingPractice,{id:training.id,level:"junior"});
+
+  const answerTraining=async (session,correct)=>{
+    const path=`/api/assessment/attempts/${session.id}`;
+    const {snapshot}=(await q("SELECT t.snapshot FROM vacancy_tests t JOIN test_attempts a ON a.test_id=t.id WHERE a.id=$1",[session.id])).rows[0];
+    for (const question of snapshot.questions) {
+      const option=correct ? question.correct : (question.correct+1)%question.options.length;
+      assert.equal((await api(`${path}/answers`,"PUT",{questionId:question.id,option})).status,200);
+    }
+    const saved=await (await api(path)).json();
+    assert.equal(saved.answers.length,session.questions.length);
+    const finished=await api(`${path}/finish`,"POST",{});
+    assert.equal(finished.status,200,await finished.clone().text());
+    return finished.json();
+  };
+  assert.equal((await answerTraining(training,false)).score,0);
+  const repeat=await (await api(practiceUrl,"POST",{level:"junior"})).json();
+  assert.notEqual(repeat.id,training.id);
+  const improved=await answerTraining(repeat,true);
+  assert.equal(improved.score,100);
+  assert.deepEqual(improved.comparison,[{name:"React",before:0,after:100}]);
+  const practiceMap=await (await api(competenciesUrl)).json();
+  const reactSkill=practiceMap.skills.find(skill=>skill.slug==="react");
+  assert.equal(reactSkill.result.attemptId,repeat.id);
+  assert.equal(reactSkill.result.practice,true);
+  assert.equal(reactSkill.pendingPractice,null);
+  assert.equal((await q("SELECT count(*)::int AS count FROM job_applications WHERE user_id=$1",[user.id])).rows[0].count,appCount);
+
   const options={language:"ru",length:"standard",tone:"neutral"};
   assert.equal((await api(`/api/letters/${vacancy.id}/generate`,"POST",options)).status,400);
   assert.equal(aiRequests.length,0);
@@ -87,9 +160,12 @@ test("Neon-совместимый сценарий через PostgreSQL", { ski
   assert.equal(generated.status,200,await generated.clone().text());
   assert.match((await generated.json()).body,/Личный проект на JavaScript/);
   assert.equal(JSON.parse(aiRequests[0].messages.at(-1).content).vacancy,null);
+  assert.ok(!JSON.stringify(aiRequests[0]).includes(draft.contact));
   assert.equal((await api(`/api/letters/${vacancy.id}`,"PUT",{body:"Ручной черновик теста",language:"ru",length:"standard",tone:"neutral"})).status,200);
   assert.equal((await api(`/api/applications/${vacancy.id}`,"PUT",{status:"applied"})).status,200);
-  assert.equal((await api("/api/career-stats")).status,200);
+  const statsResponse=await api("/api/career-stats");
+  assert.equal(statsResponse.status,200);
+  assert.ok((await statsResponse.json()).history.some(item=>item.id===repeat.id && item.title==="Тренировка · React"));
   await q("UPDATE vacancies SET expires_at=now()-interval '1 second' WHERE id=$1",[vacancy.id]);
   assert.equal((await api(`/api/vacancies/${vacancy.id}`)).status,404);
   assert.ok(!(await (await api("/api/vacancies?q=Fixture")).json()).items.some(item=>item.id===vacancy.id));
